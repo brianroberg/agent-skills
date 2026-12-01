@@ -29,6 +29,24 @@ and clock calls at the edges, so the logic is unit-testable without mocks or ser
 - **No pipe between pytest and the commit.** `pytest | tail -1` hides the exit status;
   on 2026-10-19 eight failures were committed that way and only read afterwards. Capture
   to a file and test the exit code if the output must be shortened.
+- **Only `&&` between pytest and the commit.** On Brian's MacBook a `PreToolUse` hook on
+  Bash (`~/.claude/hooks/deny-pytest-and-commit.sh`) refuses the command otherwise. It
+  reads the command as text: from the first `pytest` in the command to the first
+  `git … commit` after it, `&&` and a redirection (`> out.txt 2>&1`) may appear; a pipe,
+  `;`, `||`, a lone `&` or a line break (a `\` continuation too) is refused. The rule
+  holds on every machine; the hook is on that one.
+  - Write `uv run pytest -q > out.txt 2>&1 && git commit -m "…"`, then read `out.txt`.
+    With a linter: `uv run pytest -q && uv run ruff check . && git commit -m "…"`. Or run
+    the suite, read the result, and commit in a separate call.
+  - Refused: `uv run pytest -q | tail -1 && git commit -m "…"`;
+    `uv run pytest -q; git commit -m "…"`;
+    `uv run pytest -q > out.txt 2>&1; tail -1 out.txt && git commit -m "…"` (tail's status
+    is the gate); `uv run pytest -q && uv run ruff check . | tail -3 && git commit -m "…"`;
+    pytest and the commit on separate lines of one command.
+  - Reading text, it also refuses a `|` or `;` inside quotes
+    (`uv run pytest -q -k 'a|b' && git commit -m "…"`) and a command that only mentions
+    both with one of those between them, such as a search pattern or a heredoc holding
+    this rule. Write that text with the file tools, or use a separate call.
 - One commit per logical change; never a commit after a test run whose result has not
   been read.
 

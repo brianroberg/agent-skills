@@ -58,7 +58,10 @@ review comment and label the tier that actually ran.
 - Each real finding is its own commit, the finding named in the subject
   (`repo: M2, fail closed when the config value is missing`), made as soon as it is green.
 - The suite runs before every commit and its exit status gates the commit:
-  `uv run pytest -q && git commit …`. No pipe between pytest and the commit.
+  `uv run pytest -q > out.txt 2>&1 && git commit -m "…"`, then read `out.txt`. No pipe
+  between pytest and the commit: join them with `&&` alone. On Brian's MacBook a hook
+  refuses the command when a pipe, `;`, `||`, a lone `&` or a line break sits between
+  them; the accepted and refused forms are in `docs/engineering-practices.md` §3.
 - Design findings with a clearly dominant option: decide, fix, and record the decision in
   the PR under its own heading ("Decided in the fix round, veto by comment"), with what
   breaks if it is wrong and how Brian would notice. Ask him only when the options are
