@@ -164,3 +164,23 @@ def test_api_reference_lists_the_pledge_update_as_patch():
     reference = _section(_text(), "API Reference")
     assert re.search(r"PATCH\s+/api/v1/pledges/\{id\}", reference), "the API Reference does not list PATCH for the pledge update"
     assert not re.search(r"PUT\s+/api/v1/pledges/\{id\}", reference), "the API Reference still lists the deprecated PUT"
+
+
+def _pledge_key_bullet(key: str) -> str:
+    """The bullet of "Update a Pledge" that starts with this key, normalised."""
+    section = _section(_text(), "Update a Pledge")
+    m = re.search(rf"^- [^\n]*?`{key}`[^\n]*(?:\n  [^\n]*)*", section, re.MULTILINE)
+    assert m, f"no bullet names `{key}`"
+    return _norm(m.group(0))
+
+
+def test_awaiting_first_gift_since_is_set_to_the_effective_date_and_never_by_a_correction():
+    # sr-assistant api/pledges_api.py: effective = sent_date or today; a recorded rise in the
+    # monthly equivalent sets awaiting_first_gift_since to it; a correction records no change.
+    bullet = _pledge_key_bullet("awaiting_first_gift_since")
+    assert re.search(r"(?i)effective date", bullet), "does not say a raise sets it to the effective date"
+    assert re.search(r"(?i)correction[^.]*(never|not)", bullet), "does not say a correction leaves it alone"
+    correction = _pledge_key_bullet("correction")
+    assert re.search(r"(?i)does not re-?open .?No Gifts Recorded", correction), (
+        "the correction bullet does not say a correction does not reopen No Gifts Recorded"
+    )

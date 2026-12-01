@@ -174,7 +174,8 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "amount": 250.00, "notes": "Increased from $200" }
 ```
 
-**Send only the keys you change.** A key you leave out is left as it is. Since sr-assistant#163
+**Send only the keys you change.** You change nothing you leave out, though a raise can still set
+`awaiting_first_gift_since` (below). Since sr-assistant#163
 (merged 2026-12-01), any other key is a 422 that names it, and nothing is saved. Before #163 an
 unknown key was dropped with a 200, which read as saved (sr-assistant#160). The keys an update takes:
 
@@ -183,9 +184,11 @@ unknown key was dropped with a 200, which read as saved (sr-assistant#160). The 
 - `effective_date`: the day a change of `amount` or `frequency_id` took effect, for the pledge
   history (default today; never later than today; only with one of those two, and not with
   `correction`).
-- `correction`: `true` when the new terms fix a mistake rather than record a change.
-- `awaiting_first_gift_since`: a raise sets it to today; send `null` with a raise the donor has
-  already been giving at.
+- `correction`: `true` when the new terms fix a mistake rather than record a change. The current
+  period is edited in place, and a correction does not reopen "No Gifts Recorded".
+- `awaiting_first_gift_since`: a change that raises the monthly equivalent (a higher amount or a
+  more frequent schedule) sets it to the change's effective date: `effective_date`, or today. A
+  `correction` never sets it. Send `null` with a raise the donor has already been giving at.
 - `campaign_id`: the campaign the pledge counts toward; `null` clears it.
 
 Never send back a pledge you read with `GET`. Its read-only keys (`id`, `contact_id`, `is_active`,
