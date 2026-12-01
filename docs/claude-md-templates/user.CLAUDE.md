@@ -24,6 +24,8 @@ are the bot and these rules apply on top of the shared practices:
   `git config` for it (the sandbox cannot write `.git/config` anyway).
 - Never push to `main`. Never merge. Deliver as a branch push plus a pull request; where a
   fork under `brianroberg-agent` already exists, fork → PR. Push without `-u`.
+  Exception: brianroberg/home-tech-docs. Documentation (not scripts) is committed and pushed
+  straight to `main`, as that repo's CLAUDE.md sanctions (Brian, 2026-12-01).
 - Every PR is opened with `--reviewer brianroberg --assignee brianroberg` so it reaches
   Brian's GitHub inbox.
 - Never put a token in a clone or remote URL (`git clone`, `git remote add`, `git pull <url>`
