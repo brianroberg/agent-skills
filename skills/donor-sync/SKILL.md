@@ -169,10 +169,29 @@ Body: {
 ### Update a Pledge
 
 ```
-PUT https://donor-management.fly.dev/api/v1/pledges/{id}
+PATCH https://donor-management.fly.dev/api/v1/pledges/{id}
 Header: X-API-Key: [from TOOLS.md]
 Body: { "amount": 250.00, "notes": "Increased from $200" }
 ```
+
+**Send only the keys you change.** A key you leave out is left as it is. Since sr-assistant#163
+(merged 2026-12-01), any other key is a 422 that names it, and nothing is saved. Before #163 an
+unknown key was dropped with a 200, which read as saved (sr-assistant#160). The keys an update takes:
+
+- `amount`, `frequency_id`, `start_date`, `end_date`, `notes`: the pledge's own terms. An explicit
+  `end_date: null` reopens a closed pledge.
+- `effective_date`: the day a change of `amount` or `frequency_id` took effect, for the pledge
+  history (default today; never later than today; only with one of those two, and not with
+  `correction`).
+- `correction`: `true` when the new terms fix a mistake rather than record a change.
+- `awaiting_first_gift_since`: a raise sets it to today; send `null` with a raise the donor has
+  already been giving at.
+- `campaign_id`: the campaign the pledge counts toward; `null` clears it.
+
+Never send back a pledge you read with `GET`. Its read-only keys (`id`, `contact_id`, `is_active`,
+`status`, `frequency`, `created_at`, `updated_at`) are refused. To end a pledge, use
+`/deactivate` below rather than `is_active: false`. `PUT` on the same path still works as a
+deprecated alias of `PATCH`.
 
 ### Deactivate a Pledge
 
@@ -227,7 +246,7 @@ POST /api/v1/sync/pending/{id}/resolve — resolve a pending item
 GET    /api/v1/pledges                 — list pledges (?contact_id=, ?active_only=)
 GET    /api/v1/pledges/{id}            — pledge detail
 POST   /api/v1/pledges                 — create pledge
-PUT    /api/v1/pledges/{id}            — update pledge
+PATCH  /api/v1/pledges/{id}            — update pledge (send only the keys you change)
 DELETE /api/v1/pledges/{id}            — delete pledge
 GET    /api/v1/pledges/frequencies     — list pledge frequencies
 POST   /api/v1/pledges/{id}/deactivate — mark pledge inactive

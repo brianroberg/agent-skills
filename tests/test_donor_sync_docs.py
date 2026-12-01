@@ -124,3 +124,43 @@ def test_sync_status_fields_are_the_api_fields():
         assert field in section, f"does not name the {field} field"
     assert "watermark" in section, "does not say last_sync is the donation watermark, not the last run time"
     assert "disconnected" not in section, "describes connected as a three-state value; it is a boolean"
+
+
+# The keys a pledge update takes: sr-assistant's ``PledgeUpdate``, read from the live
+# openapi.json on 2026-12-01 and at sr-assistant#163's head. Since #163 (merged 2026-12-01)
+# any other key is a 422 and nothing is saved (sr-assistant#160): a key that used to be
+# dropped with a 200 read as saved.
+PLEDGE_UPDATE_KEYS = (
+    "campaign_id",
+    "amount",
+    "frequency_id",
+    "start_date",
+    "end_date",
+    "notes",
+    "awaiting_first_gift_since",
+    "effective_date",
+    "correction",
+)
+
+
+def test_pledge_update_uses_patch_and_names_every_key_it_takes():
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert "PATCH https://donor-management.fly.dev/api/v1/pledges/{id}" in section, "the update is not documented as PATCH"
+    missing = [k for k in PLEDGE_UPDATE_KEYS if f"`{k}`" not in section]
+    assert not missing, f"the section does not name these accepted keys: {missing}"
+
+
+def test_pledge_update_says_send_only_the_keys_that_change():
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert re.search(r"(?i)send only the keys you change", section), "does not say to send only the keys that change"
+    assert re.search(r"(?i)any other key[^.]*422", section), "does not say any other key is a 422"
+    assert re.search(r"(?i)nothing is saved", section), "does not say a refused update saves nothing"
+    assert "sr-assistant#163" in section, "does not cite the change that made extra keys a 422"
+    for key in ("`id`", "`contact_id`", "`is_active`", "`status`"):
+        assert key in section, f"does not warn that a read-back key such as {key} is refused"
+
+
+def test_api_reference_lists_the_pledge_update_as_patch():
+    reference = _section(_text(), "API Reference")
+    assert re.search(r"PATCH\s+/api/v1/pledges/\{id\}", reference), "the API Reference does not list PATCH for the pledge update"
+    assert not re.search(r"PUT\s+/api/v1/pledges/\{id\}", reference), "the API Reference still lists the deprecated PUT"

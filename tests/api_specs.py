@@ -51,7 +51,8 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/pledges": {"description": "List pledges", "domain": "donor"},
     "GET /api/v1/pledges/{id}": {"description": "Get pledge detail", "domain": "donor"},
     "POST /api/v1/pledges": {"description": "Create pledge", "domain": "donor"},
-    "PUT /api/v1/pledges/{id}": {"description": "Update pledge", "domain": "donor"},
+    # The update verb is PATCH; its deprecated PUT alias is in EXCLUDED_ENDPOINTS.
+    "PATCH /api/v1/pledges/{id}": {"description": "Update pledge (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/pledges/{id}": {"description": "Delete pledge", "domain": "donor"},
     "GET /api/v1/pledges/frequencies": {"description": "List pledge frequencies", "domain": "donor"},
     "POST /api/v1/pledges/{id}/deactivate": {"description": "Deactivate pledge", "domain": "donor"},
@@ -114,4 +115,5 @@ EXCLUDED_ENDPOINTS = {
     # (sr-assistant#19). Skills document PATCH. When upstream retires the alias, the sync
     # test's stale-exclusion check fails and this entry goes.
     "PUT /api/v1/campaigns/{campaign_id}": "Deprecated alias of PATCH /api/v1/campaigns/{id} (sr-assistant#19)",
+    "PUT /api/v1/pledges/{pledge_id}": "Deprecated alias of PATCH /api/v1/pledges/{id} (marked deprecated in the live openapi.json, 2026-12-01)",
 }
