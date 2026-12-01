@@ -191,6 +191,10 @@ unknown key was dropped with a 200, which read as saved (sr-assistant#160). The 
   `correction` never sets it. Send `null` with a raise the donor has already been giving at.
 - `campaign_id`: the campaign the pledge counts toward; `null` clears it.
 
+Other refusals, each saving nothing and saying why: a 409 when `end_date: null` would give the
+contact a second open-ended pledge, a 409 when `effective_date` is before the current terms began,
+and a 400 for an unknown `frequency_id` or `campaign_id`.
+
 Never send back a pledge you read with `GET`. Its read-only keys (`id`, `contact_id`, `is_active`,
 `status`, `frequency`, `created_at`, `updated_at`) are refused. To end a pledge, use
 `/deactivate` below rather than `is_active: false`. `PUT` on the same path still works as a

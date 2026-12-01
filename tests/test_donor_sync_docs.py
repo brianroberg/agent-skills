@@ -184,3 +184,15 @@ def test_awaiting_first_gift_since_is_set_to_the_effective_date_and_never_by_a_c
     assert re.search(r"(?i)does not re-?open .?No Gifts Recorded", correction), (
         "the correction bullet does not say a correction does not reopen No Gifts Recorded"
     )
+
+
+def test_pledge_update_names_the_refusals_besides_the_422():
+    # sr-assistant api/pledges_api.py: refuse_second_open_ended_pledge (409) on end_date: null;
+    # pledge_periods.py PeriodConflict (409) for an effective_date before the current terms;
+    # an unknown frequency_id or campaign_id is a 400. Each rolls back.
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert re.search(r"409[^.]*open-ended pledge", section), "does not name the 409 for a second open-ended pledge"
+    assert re.search(r"409[^.]*before the current terms", section) or re.search(
+        r"before the current terms[^.]*409", section
+    ), "does not name the 409 for an effective_date before the current terms"
+    assert re.search(r"400[^.]*unknown `frequency_id` or `campaign_id`", section), "does not name the 400 for an unknown id"
