@@ -156,8 +156,10 @@ def test_pledge_update_says_send_only_the_keys_that_change():
     assert re.search(r"(?i)any other key[^.]*422", section), "does not say any other key is a 422"
     assert re.search(r"(?i)nothing is saved", section), "does not say a refused update saves nothing"
     assert "sr-assistant#163" in section, "does not cite the change that made extra keys a 422"
-    for key in ("`id`", "`contact_id`", "`is_active`", "`status`"):
-        assert key in section, f"does not warn that a read-back key such as {key} is refused"
+    # PledgeResponse's fields minus PledgeUpdate's (sr-assistant schemas/pledge.py).
+    for key in ("`id`", "`contact_id`", "`is_active`", "`status`", "`frequency`", "`created_at`", "`updated_at`"):
+        assert key in section, f"does not warn that the read-back key {key} is refused"
+    assert re.search(r"`PUT`[^.]*deprecated alias of `PATCH`", section), "does not say PUT is a deprecated alias"
 
 
 def test_api_reference_lists_the_pledge_update_as_patch():
@@ -196,3 +198,14 @@ def test_pledge_update_names_the_refusals_besides_the_422():
         r"before the current terms[^.]*409", section
     ), "does not name the 409 for an effective_date before the current terms"
     assert re.search(r"400[^.]*unknown `frequency_id` or `campaign_id`", section), "does not name the 400 for an unknown id"
+
+
+def test_every_accepted_key_heads_a_bullet_and_the_limits_are_stated():
+    # A key named only inside another key's bullet does not count: each of the nine must be
+    # on the first line of a bullet, so dropping a key's own bullet fails here.
+    for key in PLEDGE_UPDATE_KEYS:
+        _pledge_key_bullet(key)
+    assert re.search(r"(?i)`end_date: null` reopens", _pledge_key_bullet("end_date")), "does not say end_date: null reopens"
+    assert re.search(r"(?i)never later than today", _pledge_key_bullet("effective_date")), (
+        "does not give effective_date's upper limit"
+    )
