@@ -124,3 +124,88 @@ def test_sync_status_fields_are_the_api_fields():
         assert field in section, f"does not name the {field} field"
     assert "watermark" in section, "does not say last_sync is the donation watermark, not the last run time"
     assert "disconnected" not in section, "describes connected as a three-state value; it is a boolean"
+
+
+# The keys a pledge update takes: sr-assistant's ``PledgeUpdate``, read from the live
+# openapi.json on 2026-12-01 and at sr-assistant#163's head. Since #163 (merged 2026-12-01)
+# any other key is a 422 and nothing is saved (sr-assistant#160): a key that used to be
+# dropped with a 200 read as saved.
+PLEDGE_UPDATE_KEYS = (
+    "campaign_id",
+    "amount",
+    "frequency_id",
+    "start_date",
+    "end_date",
+    "notes",
+    "awaiting_first_gift_since",
+    "effective_date",
+    "correction",
+)
+
+
+def test_pledge_update_uses_patch_and_names_every_key_it_takes():
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert "PATCH https://donor-management.fly.dev/api/v1/pledges/{id}" in section, "the update is not documented as PATCH"
+    missing = [k for k in PLEDGE_UPDATE_KEYS if f"`{k}`" not in section]
+    assert not missing, f"the section does not name these accepted keys: {missing}"
+
+
+def test_pledge_update_says_send_only_the_keys_that_change():
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert re.search(r"(?i)send only the keys you change", section), "does not say to send only the keys that change"
+    assert re.search(r"(?i)any other key[^.]*422", section), "does not say any other key is a 422"
+    assert re.search(r"(?i)nothing is saved", section), "does not say a refused update saves nothing"
+    assert "sr-assistant#163" in section, "does not cite the change that made extra keys a 422"
+    # PledgeResponse's fields minus PledgeUpdate's (sr-assistant schemas/pledge.py).
+    for key in ("`id`", "`contact_id`", "`is_active`", "`status`", "`frequency`", "`created_at`", "`updated_at`"):
+        assert key in section, f"does not warn that the read-back key {key} is refused"
+    assert re.search(r"`PUT`[^.]*deprecated alias of `PATCH`", section), "does not say PUT is a deprecated alias"
+
+
+def test_api_reference_lists_the_pledge_update_as_patch():
+    reference = _section(_text(), "API Reference")
+    assert re.search(r"PATCH\s+/api/v1/pledges/\{id\}", reference), "the API Reference does not list PATCH for the pledge update"
+    assert not re.search(r"PUT\s+/api/v1/pledges/\{id\}", reference), "the API Reference still lists the deprecated PUT"
+
+
+def _pledge_key_bullet(key: str) -> str:
+    """The bullet of "Update a Pledge" that starts with this key, normalised."""
+    section = _section(_text(), "Update a Pledge")
+    m = re.search(rf"^- [^\n]*?`{key}`[^\n]*(?:\n  [^\n]*)*", section, re.MULTILINE)
+    assert m, f"no bullet names `{key}`"
+    return _norm(m.group(0))
+
+
+def test_awaiting_first_gift_since_is_set_to_the_effective_date_and_never_by_a_correction():
+    # sr-assistant api/pledges_api.py: effective = sent_date or today; a recorded rise in the
+    # monthly equivalent sets awaiting_first_gift_since to it; a correction records no change.
+    bullet = _pledge_key_bullet("awaiting_first_gift_since")
+    assert re.search(r"(?i)effective date", bullet), "does not say a raise sets it to the effective date"
+    assert re.search(r"(?i)correction[^.]*(never|not)", bullet), "does not say a correction leaves it alone"
+    correction = _pledge_key_bullet("correction")
+    assert re.search(r"(?i)does not re-?open .?No Gifts Recorded", correction), (
+        "the correction bullet does not say a correction does not reopen No Gifts Recorded"
+    )
+
+
+def test_pledge_update_names_the_refusals_besides_the_422():
+    # sr-assistant api/pledges_api.py: refuse_second_open_ended_pledge (409) on end_date: null;
+    # pledge_periods.py PeriodConflict (409) for an effective_date before the current terms;
+    # an unknown frequency_id or campaign_id is a 400. Each rolls back.
+    section = _norm(_section(_text(), "Update a Pledge"))
+    assert re.search(r"409[^.]*open-ended pledge", section), "does not name the 409 for a second open-ended pledge"
+    assert re.search(r"409[^.]*before the current terms", section) or re.search(
+        r"before the current terms[^.]*409", section
+    ), "does not name the 409 for an effective_date before the current terms"
+    assert re.search(r"400[^.]*unknown `frequency_id` or `campaign_id`", section), "does not name the 400 for an unknown id"
+
+
+def test_every_accepted_key_heads_a_bullet_and_the_limits_are_stated():
+    # A key named only inside another key's bullet does not count: each of the nine must be
+    # on the first line of a bullet, so dropping a key's own bullet fails here.
+    for key in PLEDGE_UPDATE_KEYS:
+        _pledge_key_bullet(key)
+    assert re.search(r"(?i)`end_date: null` reopens", _pledge_key_bullet("end_date")), "does not say end_date: null reopens"
+    assert re.search(r"(?i)never later than today", _pledge_key_bullet("effective_date")), (
+        "does not give effective_date's upper limit"
+    )
