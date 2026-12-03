@@ -55,6 +55,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 |-------|-------------|
 | `/briefing-morning` | Combined calendar + email + donor briefing (multi-agent orchestration) |
 | `/agent-status` | Health check for all agent servers and APIs |
+| `/usage-counter` | Counts this machine's Claude Code usage from its transcripts into transfer files for the usage ledger (`skills/usage-counter/FORMAT.md`); numbers, ids and times only |
 
 ## Prerequisites
 
@@ -222,7 +223,8 @@ agent-skills/
 │   ├── email-draft/
 │   ├── email-label/
 │   ├── email-mark-read/
-│   └── email-triage/
+│   ├── email-triage/
+│   └── usage-counter/            # Usage transfer files for the ledger (FORMAT.md, scripts/)
 ├── cmux/                         # cmux sidebar scripts (status line, hooks); see cmux/README.md
 │   └── tests/                    # Their bash suites, run by tests/test_cmux_scripts.py
 ├── tests/
