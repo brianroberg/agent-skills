@@ -1,0 +1,418 @@
+"""Tests for ``skills/usage-counter/scripts/statusline_logger.py``: the status line that also logs
+the weekly meter reading (FORMAT.md, kind ``reading``).
+
+Every status-line input here is synthetic, built from the field names and types Claude Code
+sends (seen 2026-12-03 in the assistant's container, names and types only). Fields the logger
+must drop carry ``PLANTED`` markers, short and without spaces, so that a pass shows the
+allow-list dropped them, not that a type check refused them for holding a sentence.
+"""
+
+import ast
+import fcntl
+import importlib.util
+import io
+import json
+import re
+import subprocess
+import sys
+import time
+
+import pytest
+
+from tests.conftest import SKILLS_DIR
+
+SCRIPTS = SKILLS_DIR / "usage-counter" / "scripts"
+SCRIPT = SCRIPTS / "statusline_logger.py"
+FORMAT = SKILLS_DIR / "usage-counter" / "FORMAT.md"
+MARK = "PLANTED"
+NOW_MS = 1796307785123  # 2026-12-03T14:23:05.123Z
+SID = "00000000-0000-4000-8000-0000000000aa"
+
+
+@pytest.fixture(scope="module")
+def mod():
+    sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location("statusline_logger", SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def status_input(**over):
+    d = {
+        "session_id": SID,
+        "transcript_path": f"/{MARK}/transcript.jsonl",
+        "cwd": f"/{MARK}cwd",
+        "scratchpad_dir": f"/{MARK}/scratch",
+        "prompt_id": f"{MARK}PROMPT",
+        "session_name": f"{MARK}NAME",
+        "effort": {"level": "xhigh"},
+        "model": {"id": "claude-opus-5-5", "display_name": "Opus 5.5"},
+        "workspace": {"current_dir": f"/{MARK}dir", "project_dir": f"/{MARK}dir", "added_dirs": [],
+                      "repo": {"host": "github.com", "owner": f"{MARK}OWNER", "name": f"{MARK}REPO"}},
+        "version": "2.1.335",
+        "output_style": {"name": f"{MARK}STYLE"},
+        "cost": {"total_cost_usd": 12.34, "total_duration_ms": 5000, "total_api_duration_ms": 4000,
+                 "total_lines_added": 3, "total_lines_removed": 1},
+        "context_window": {"total_input_tokens": 100, "total_output_tokens": 50, "context_window_size": 1000000,
+                           "current_usage": {"input_tokens": 1, "output_tokens": 2, "cache_creation_input_tokens": 3,
+                                             "cache_read_input_tokens": 4},
+                           "used_percentage": 34, "remaining_percentage": 66},
+        "exceeds_200k_tokens": False,
+        "prompt_cache": {"warm": True, "caching_observed": True, "ttl": "1h", "expires_at": 1796309000,
+                         "requests": 908, "misses": 2, "expected_rebuilds": 1, "hit_ratio": 0.97,
+                         "cache_write_tokens": 1234, "miss_recache_tokens": 56, "last_miss_at": None,
+                         "last_miss_cause": f"{MARK}CAUSE", "miss_causes": {f"{MARK}KEY": 1},
+                         "recache_tokens_if_cold": 7890},
+        "fast_mode": False,
+        "thinking": {"enabled": True},
+        "rate_limits": {"seven_day": {"used_percentage": 85, "resets_at": 1796310000},
+                        "spend_limit": {"used_percentage": 10, "resets_at": 1796310000, "used_usd": 5.5,
+                                        "limit_usd": 50, "period": f"{MARK}PERIOD"}},
+        "brand_new_field": f"{MARK}NEW",
+    }
+    d.update(over)
+    return d
+
+
+class Rig:
+    def __init__(self, tmp_path):
+        self.tmp = tmp_path
+        self.outbox = tmp_path / "outbox"
+        self.spool = tmp_path / "spool" / "readings.jsonl"
+        self.fable = tmp_path / "fable-latest.json"
+
+    def args(self, *extra, machine="test-machine"):
+        return ["--machine", machine, "--outbox", str(self.outbox), "--spool", str(self.spool),
+                "--fable-file", str(self.fable), *extra]
+
+    def run(self, data, *extra, env=None, stdin_bytes=None, timeout=20):
+        raw = stdin_bytes if stdin_bytes is not None else json.dumps(data).encode()
+        full_env = {"PATH": "/usr/bin:/bin"}
+        full_env.update(env or {})
+        start = time.monotonic()
+        r = subprocess.run([sys.executable, "-I", str(SCRIPT), *self.args(*extra)], input=raw, capture_output=True,
+                           env=full_env, timeout=timeout, check=False)
+        return r, time.monotonic() - start
+
+    def call(self, mod, data, *extra, now=NOW_MS):
+        """main() in this process, with the clock given; returns (exit code, what it printed)."""
+        out = io.BytesIO()
+        code = mod.main(self.args(*extra), stdin=json.dumps(data).encode(), now_ms=lambda: now, out=out)
+        return code, out.getvalue().decode()
+
+    def spooled(self):
+        return [json.loads(x) for x in self.spool.read_text().splitlines()] if self.spool.exists() else []
+
+    def files(self):
+        return sorted(self.outbox.iterdir()) if self.outbox.exists() else []
+
+    def everything_written(self):
+        blobs = [p.read_text() for p in self.files()]
+        if self.spool.exists():
+            blobs.append(self.spool.read_text())
+        return "".join(blobs)
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return Rig(tmp_path)
+
+
+# ── the contract with FORMAT.md ──
+
+
+def snapshot_table():
+    text = FORMAT.read_text()
+    start = text.index("## The status-line snapshot")
+    end = text.find("\n## ", start + 1)
+    section = text[start:end if end > 0 else len(text)]
+    return dict(re.findall(r"^\| `([^`]+)` \| (\w+) \|", section, re.MULTILINE))
+
+
+def test_format_md_and_the_snapshot_allow_list_name_the_same_paths(mod):
+    assert snapshot_table() == mod.SNAPSHOT_FIELDS
+
+
+def test_the_snapshot_drops_no_dollar_figure_by_accident(mod):
+    assert not [p for p in mod.SNAPSHOT_FIELDS if "usd" in p.lower() or "cost_" in p]
+
+
+# ── the display ──
+
+
+def test_the_display_keeps_todays_three_fields_and_adds_the_week_and_fable(mod, rig):
+    rig.fable.write_text(json.dumps({"all_models_pct": 84, "fable_pct": 87, "read_at": "2026-12-03T14:09:05+00:00",
+                                     "fable_resets": "2026-12-10T15:00:00+00:00"}))
+    assert rig.call(mod, status_input()) == (
+        0, "Opus 5.5 · Effort: xhigh · Context: 34% · Week: 85% · Fable: 87% (14m ago)")
+    r, _ = rig.run(status_input())  # the same through the real interface: stdin to stdout
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh · Context: 34% · Week: 85% ")
+
+
+def test_fields_that_are_absent_show_as_todays_status_line_shows_them(rig):
+    r, _ = rig.run({"model": {"id": "claude-x"}})
+    assert r.stdout.decode() == "claude-x · Effort: -- · Context: --"
+    r, _ = rig.run({})
+    assert r.stdout.decode() == "-- · Effort: -- · Context: --"
+
+
+@pytest.mark.parametrize("body", ['{"fable_pct": 87}', '{"fable_pct": "87", "read_at": "2026-12-03T14:00:00Z"}',
+                                  '{"fable_pct": 187, "read_at": "2026-12-03T14:00:00Z"}', "not json", ""])
+def test_a_fable_file_that_is_absent_or_malformed_leaves_the_field_out(rig, body):
+    r, _ = rig.run(status_input())
+    assert "Fable" not in r.stdout.decode()
+    rig.fable.write_text(body)
+    r, _ = rig.run(status_input())
+    assert r.returncode == 0 and "Fable" not in r.stdout.decode() and "Week: 85%" in r.stdout.decode()
+
+
+@pytest.mark.parametrize("age_s,shown", [(30, "<1m ago"), (59 * 60, "59m ago"), (2 * 3600, "2h ago"),
+                                         (47 * 3600, "47h ago"), (3 * 86400, "3d ago"), (-60, "<1m ago")])
+def test_the_fable_age(mod, age_s, shown):
+    assert mod.age_text(age_s * 1000) == shown
+
+
+def test_the_display_prints_even_when_stdout_takes_ascii_only(rig):
+    r, _ = rig.run(status_input(), env={"PYTHONIOENCODING": "ascii", "LANG": "C", "LC_ALL": "C"})
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh")
+
+
+# ── what a reading keeps ──
+
+
+def test_a_run_appends_one_reading_with_the_allow_listed_fields_only(mod, rig):
+    assert rig.call(mod, status_input())[0] == 0
+    (rec,) = rig.spooled()
+    assert {k: rec[k] for k in rec if k != "snapshot"} == {
+        "kind": "reading", "source": "statusline", "meter": "all_models", "ts": "2026-12-03T14:23:05.123Z",
+        "resolution_ms": 1, "pct": 85, "resets_at": 1796310000, "session_id": SID}
+    assert rec["snapshot"] == {
+        "rate_limits": {"seven_day": {"used_percentage": 85, "resets_at": 1796310000},
+                        "spend_limit": {"used_percentage": 10, "resets_at": 1796310000}},
+        "prompt_cache": {"warm": True, "caching_observed": True, "expires_at": 1796309000, "requests": 908,
+                         "misses": 2, "expected_rebuilds": 1, "hit_ratio": 0.97, "cache_write_tokens": 1234,
+                         "miss_recache_tokens": 56, "last_miss_at": None, "recache_tokens_if_cold": 7890},
+        "cost": {"total_duration_ms": 5000, "total_api_duration_ms": 4000, "total_lines_added": 3,
+                 "total_lines_removed": 1},
+        "context_window": {"total_input_tokens": 100, "total_output_tokens": 50, "context_window_size": 1000000,
+                           "current_usage": {"input_tokens": 1, "output_tokens": 2,
+                                             "cache_creation_input_tokens": 3, "cache_read_input_tokens": 4},
+                           "used_percentage": 34, "remaining_percentage": 66},
+        "model": {"id": "claude-opus-5-5"}, "version": "2.1.335", "fast_mode": False, "effort": {"level": "xhigh"}}
+    written = rig.everything_written()
+    assert MARK not in written and "12.34" not in written and "usd" not in written
+    assert "Opus 5.5" not in written  # the display name is shown, not kept
+
+
+def test_a_value_of_the_wrong_type_is_dropped_not_written(rig):
+    data = status_input()
+    data["prompt_cache"]["requests"] = f"{MARK}REQ"
+    data["model"]["id"] = f"{MARK} with spaces"
+    data["version"] = {"nested": f"{MARK}VER"}
+    data["rate_limits"]["seven_day"]["resets_at"] = f"{MARK}RESET"
+    rig.run(data)
+    (rec,) = rig.spooled()
+    assert "requests" not in rec["snapshot"]["prompt_cache"] and "model" not in rec["snapshot"]
+    assert "version" not in rec["snapshot"] and rec["resets_at"] is None
+    assert MARK not in rig.everything_written()
+
+
+def test_a_window_name_that_is_not_a_key_is_dropped(rig):
+    data = status_input()
+    data["rate_limits"][f"{MARK} window"] = {"used_percentage": 1, "resets_at": 2}
+    rig.run(data)
+    (rec,) = rig.spooled()
+    assert set(rec["snapshot"]["rate_limits"]) == {"seven_day", "spend_limit"}
+
+
+@pytest.mark.parametrize("rate_limits", [None, {}, {"seven_day": {}}, {"seven_day": {"used_percentage": None}},
+                                         {"seven_day": {"used_percentage": True}},
+                                         {"seven_day": {"used_percentage": "85"}}])
+def test_no_weekly_figure_means_no_reading_and_the_display_still_prints(rig, rate_limits):
+    data = status_input()
+    if rate_limits is None:
+        del data["rate_limits"]
+    else:
+        data["rate_limits"] = rate_limits
+    r, _ = rig.run(data)
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · ") and "Week" not in r.stdout.decode()
+    assert rig.spooled() == [] and rig.files() == []
+
+
+@pytest.mark.parametrize("pct", [-1, 100.5, 101])
+def test_a_weekly_figure_outside_0_to_100_is_shown_but_not_logged(rig, pct):
+    """A v1 reading's pct is 0 to 100; the display shows what Claude Code sent."""
+    data = status_input()
+    data["rate_limits"]["seven_day"]["used_percentage"] = pct
+    r, _ = rig.run(data)
+    assert ("Week: %.0f%%" % pct) in r.stdout.decode() and rig.spooled() == []
+
+
+def test_a_session_id_that_is_not_an_id_is_left_null(rig):
+    rig.run(status_input(session_id=f"{MARK} not an id"))
+    assert rig.spooled()[0]["session_id"] is None
+
+
+# ── it never breaks the status line ──
+
+
+def test_an_unwritable_spool_still_prints_the_display(rig):
+    rig.spool.parent.parent.mkdir(parents=True, exist_ok=True)
+    rig.spool.parent.write_text("a file where the folder should be")
+    r, _ = rig.run(status_input())
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh")
+
+
+def test_garbage_on_stdin_still_prints_a_display(rig):
+    r, _ = rig.run(None, stdin_bytes=b"\xff\xfe not json")
+    assert r.returncode == 0 and r.stdout.decode() == "-- · Effort: -- · Context: --"
+    assert rig.spooled() == []
+
+
+def test_missing_arguments_still_print_the_display(rig):
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT)], input=json.dumps(status_input()).encode(),
+                       capture_output=True, timeout=20, check=False)
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh")
+
+
+def test_a_held_lock_skips_the_reading_and_the_display_comes_within_the_budget(rig):
+    rig.spool.parent.mkdir(parents=True)
+    with open(rig.spool, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        r, took = rig.run(status_input())
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh")
+    assert took < 1.0  # the logger gives up on the lock after 50 ms; Python's start-up is the rest
+    assert rig.spooled() == []
+
+
+def test_a_reading_that_fails_the_format_check_is_not_written(mod, rig, monkeypatch):
+    monkeypatch.setattr(mod, "build_snapshot", lambda data: {"note": f"{MARK} sentence with spaces"})
+    code, shown = rig.call(mod, status_input())
+    assert code == 0 and shown.startswith("Opus 5.5 · ")
+    assert rig.spooled() == [] and MARK not in rig.everything_written()
+
+
+def test_log_only_prints_nothing_and_logs(rig):
+    r, _ = rig.run(status_input(), "--log-only")
+    assert r.returncode == 0 and r.stdout == b"" and len(rig.spooled()) == 1
+
+
+# ── from the spool to transfer files ──
+
+
+def test_concurrent_runs_each_append_one_whole_line(rig):
+    procs = [subprocess.Popen([sys.executable, "-I", str(SCRIPT), *rig.args("--log-only")], stdin=subprocess.PIPE,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(12)]
+    for p in procs:
+        p.communicate(json.dumps(status_input()).encode(), timeout=30)
+    assert len(rig.spooled()) == 12  # every line parses: none torn or interleaved
+
+
+def test_the_spool_rolls_into_one_transfer_file_once_its_oldest_reading_is_an_hour_old(mod, rig):
+    for k in range(3):
+        rig.call(mod, status_input(), now=NOW_MS + k * 1000)
+    rig.call(mod, status_input(), now=NOW_MS + 3600 * 1000 - 1)
+    assert rig.files() == [] and len(rig.spooled()) == 4
+    rig.call(mod, status_input(), now=NOW_MS + 3600 * 1000)
+    (f,) = rig.files()
+    rows = [json.loads(x) for x in f.read_text().splitlines()]
+    head, recs = rows[0], rows[1:]
+    assert head["kind"] == "header" and head["producer"] == "statusline-logger" and head["records"] == 5
+    assert head["machine"] == "test-machine" and head["format"] == 1 and (head["part"], head["parts"]) == (1, 1)
+    assert [r["ts"] for r in recs][-1] == "2026-12-03T15:23:05.123Z"
+    assert rig.spooled() == []
+    assert f.name.endswith(".jsonl") and len(f.name.split("-")[-1]) == len("0123abcd.jsonl")  # 8 hex digits
+
+
+def test_the_spool_rolls_at_the_record_limit(mod, rig):
+    for k in range(2):
+        rig.call(mod, status_input(), "--roll-records", "3", now=NOW_MS + k)
+    assert rig.files() == []
+    rig.call(mod, status_input(), "--roll-records", "3", now=NOW_MS + 2)
+    assert len(rig.files()) == 1 and rig.spooled() == []
+
+
+def test_flush_rolls_whatever_is_spooled_and_an_empty_spool_writes_nothing(rig):
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", *rig.args()], capture_output=True, timeout=20,
+                       check=False)
+    assert r.returncode == 0 and rig.files() == []
+    rig.run(status_input())
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", *rig.args()], capture_output=True, timeout=20,
+                       check=False)
+    assert r.returncode == 0 and len(rig.files()) == 1 and rig.spooled() == []
+    assert "readings=1 dropped=0 files_written=1" in r.stdout.decode()
+
+
+def test_a_torn_or_foreign_line_in_the_spool_is_dropped_at_the_roll(mod, rig):
+    rig.run(status_input())
+    with open(rig.spool, "a") as fh:
+        fh.write('{"kind": "message"}\n')
+        fh.write('{"kind": "reading", "note": "x"}\n')
+        fh.write('{"kind": "reading", "source": "statu')  # a write cut off (a full disk)
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", *rig.args()], capture_output=True, timeout=20,
+                       check=False)
+    assert r.returncode == 0 and "dropped=3" in r.stdout.decode()
+    (f,) = rig.files()
+    assert json.loads(f.read_text().splitlines()[0])["records"] == 1
+
+
+def test_a_last_line_with_no_newline_is_dropped_even_when_it_parses(mod, rig):
+    """A short write can stop exactly before the newline; the line is still a torn write."""
+    rig.run(status_input())
+    whole = rig.spool.read_text()
+    rig.spool.write_text(whole + whole.rstrip("\n"))
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", *rig.args()], capture_output=True, timeout=20,
+                       check=False)
+    assert "readings=1 dropped=1" in r.stdout.decode()
+
+
+def test_a_failed_roll_keeps_the_spool(rig):
+    rig.run(status_input())
+    rig.outbox.parent.mkdir(exist_ok=True)
+    rig.outbox.write_text("a file where the outbox should be")
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", *rig.args()], capture_output=True, timeout=20,
+                       check=False)
+    assert r.returncode == 3 and len(rig.spooled()) == 1
+
+
+def test_a_large_spool_is_split_into_parts_under_the_format_caps(mod, rig, monkeypatch):
+    monkeypatch.setattr(mod.uc, "MAX_RECORDS", 2)
+    for k in range(5):
+        assert rig.call(mod, status_input(), "--log-only", now=NOW_MS + k) == (0, "")
+    assert mod.main(["--flush", *rig.args()], now_ms=lambda: NOW_MS + 10, out=io.BytesIO()) == 0
+    heads = [json.loads(p.read_text().splitlines()[0]) for p in rig.files()]
+    assert sorted((h["part"], h["parts"], h["records"]) for h in heads) == [(1, 3, 2), (2, 3, 2), (3, 3, 1)]
+    assert len({h["run_utc"] for h in heads}) == 1
+
+
+def test_bad_arguments_to_flush_exit_2(rig):
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--flush", "--machine", "bad name!"], capture_output=True,
+                       timeout=20, check=False)
+    assert r.returncode == 2
+
+
+# ── it runs on the Mac's system Python 3.9 with no install (checked statically here) ──
+
+
+def test_logger_is_python_39_syntax_and_standard_library_only():
+    src = SCRIPT.read_text()
+    ast.parse(src, feature_version=(3, 9))
+    assert "from __future__ import annotations" in src
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Import):
+            names = [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [(node.module or "").split(".")[0]]
+        else:
+            continue
+        for n in names:
+            assert n in sys.stdlib_module_names or n in ("__future__", "usage_counter"), n
+    for bad in ("fromisoformat", "datetime.UTC", "strict=", "kw_only=", "slots=True", "match "):
+        assert bad not in src, bad
+
+
+def test_a_normal_run_is_quick(rig):
+    rig.run(status_input())  # warm the bytecode cache
+    took = sorted(rig.run(status_input())[1] for _ in range(5))[2]
+    assert took < 0.5, took  # the median of five, kept loose for a busy machine

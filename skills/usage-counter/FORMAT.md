@@ -1,7 +1,7 @@
 # Usage transfer format, version 1
 
-The contract between the producers that read usage on a machine (the usage counter, here;
-the status-line logger, later) and the ledger's ingester in the assistant workspace
+The contract between the producers that read usage on a machine (the usage counter and the
+status-line logger, here) and the ledger's ingester in the assistant workspace
 (`scripts/usage-ledger/`). Design: `docs/superpowers/specs/2026-12-03-usage-calibration-design.md`
 in the workspace. `tests/test_usage_counter.py` checks that the counter's allow-list
 (`ALLOWED` in `scripts/usage_counter.py`) names exactly the fields in the tables below, so
@@ -24,12 +24,15 @@ but only these fields leave it.
 - At most **2,000 records** and at most **2 MiB** (2,097,152 bytes, header included) per
   file. A run with more is split into parts; every part has its own header with the same
   `run_utc`.
-- The **`counter_run`** record is the last line of the last part (`part` = `parts`).
+- In the counter's files, the **`counter_run`** record is the last line of the last part
+  (`part` = `parts`). The status-line logger's files hold `reading` records only.
 - **Name:** `YYYYMMDDTHHMMSS.mmmZ-<random>.jsonl`, for example
   `20261203T150000.123Z-3f9a0c1d.jsonl`. The time is the writer's UTC clock when it creates
-  the file; `<random>` is 8 to 32 lowercase hex digits. The receiver (Build 2) names the
-  files it stores by the same rule with its own clock, which is how the ingester reads the
-  arrival time from the name.
+  the file; `<random>` is lowercase hex digits. A producer uses 8 to 31 (the counter and the
+  status-line logger use 8). The receiver names the files it stores by the same rule with its
+  own clock and exactly 32 digits, and that length is how the ingester tells a stored file,
+  whose name carries the receiver's arrival time, from one written straight into an inbox folder
+  (it takes its own read time for those).
 - **Writing:** a file is written under a temporary name starting with a dot
   (`.<name>.tmp`), then renamed to its final name. Readers skip names that start with a
   dot, so a reader never sees a half-written file.
@@ -61,7 +64,7 @@ types bound shape and length, not vocabulary.
 |---|---|---|---|
 | kind | token | no | `header` |
 | format | integer | no | `1` |
-| producer | token | no | `usage-counter`; `statusline-logger` is reserved for Build 2 |
+| producer | token | no | `usage-counter` or `statusline-logger` |
 | producer_version | integer | no | 1 or more |
 | machine | machine | no | the sender's name for itself; the ingester refuses a file whose header names another machine than its inbox folder |
 | sent_utc | timestamp | no | the sender's clock when the file was written |
@@ -140,10 +143,15 @@ the run read.
 | auth_mode | token | yes | `subscription` or `api_key` when the caller states it (`--auth-mode`); null otherwise |
 | settle_seconds | integer | no | the age rule this run used |
 
-### reading (reserved for Build 2)
+### reading
 
 One meter observation: the status line's weekly figure, or one bar of the usage reader.
-The ingester accepts it now; no producer writes it yet.
+The status-line logger (`scripts/statusline_logger.py`) writes the first kind; the usage
+reader's readings are loaded by the ledger itself. A status-line reading is `source`
+`statusline`, `meter` `all_models`, `pct` and `resets_at` from the input's
+`rate_limits.seven_day`, and `ts` the logger's clock when the status line ran. An input with
+no `seven_day` figure from 0 to 100 gives no reading. The machine is the inbox folder's, as for
+every record.
 
 | field | type | null | notes |
 |---|---|---|---|
@@ -155,7 +163,54 @@ The ingester accepts it now; no producer writes it yet.
 | pct | number | no | 0 to 100 |
 | resets_at | number or timestamp | yes | as received: epoch seconds from the status line, a timestamp from the usage reader |
 | session_id | id | yes | the status line's `session_id` |
-| snapshot | object | yes | the status-line input with `cwd`, `workspace`, `transcript_path` and `session_name` left out: `rate_limits`, `prompt_cache`, `cost`, `context_window`, `model.id`, `version`, `fast_mode`, `effort.level` |
+| snapshot | object | yes | the paths of the status-line input listed under "The status-line snapshot" below, and no others |
+
+## The status-line snapshot
+
+A status-line reading's `snapshot` holds exactly these paths of Claude Code's status-line
+input, each only when its value has the type given (another type, or a path not listed, is
+dropped, never written). `<window>` is any `rate_limits` window whose name is an object key
+(`five_hour`, `seven_day`, `spend_limit` on 2026-12-03), so a new meter is kept from the day
+it appears. Left out by this list: every path, name and free-text field (`cwd`, `workspace`,
+`transcript_path`, `scratchpad_dir`, `session_name`, `prompt_id`, `output_style`,
+`model.display_name`, the prompt cache's `ttl`, `last_miss_cause` and `miss_causes`) and every
+dollar figure (`cost.total_cost_usd`, the spend limit's `used_usd` and `limit_usd`).
+`tests/test_statusline_logger.py` checks that the logger's `SNAPSHOT_FIELDS` names exactly
+these rows, and that a value of another type, an unlisted path and the dropped fields above
+are not written.
+
+| path | type |
+|---|---|
+| `rate_limits.<window>.used_percentage` | number |
+| `rate_limits.<window>.resets_at` | number |
+| `prompt_cache.warm` | boolean |
+| `prompt_cache.caching_observed` | boolean |
+| `prompt_cache.expires_at` | number |
+| `prompt_cache.requests` | number |
+| `prompt_cache.misses` | number |
+| `prompt_cache.expected_rebuilds` | number |
+| `prompt_cache.hit_ratio` | number |
+| `prompt_cache.cache_write_tokens` | number |
+| `prompt_cache.miss_recache_tokens` | number |
+| `prompt_cache.last_miss_at` | number |
+| `prompt_cache.recache_tokens_if_cold` | number |
+| `cost.total_duration_ms` | number |
+| `cost.total_api_duration_ms` | number |
+| `cost.total_lines_added` | number |
+| `cost.total_lines_removed` | number |
+| `context_window.total_input_tokens` | number |
+| `context_window.total_output_tokens` | number |
+| `context_window.context_window_size` | number |
+| `context_window.current_usage.input_tokens` | number |
+| `context_window.current_usage.output_tokens` | number |
+| `context_window.current_usage.cache_creation_input_tokens` | number |
+| `context_window.current_usage.cache_read_input_tokens` | number |
+| `context_window.used_percentage` | number |
+| `context_window.remaining_percentage` | number |
+| `model.id` | token |
+| `version` | token |
+| `fast_mode` | boolean |
+| `effort.level` | token |
 
 ## When a message is settled
 
