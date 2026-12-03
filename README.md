@@ -55,7 +55,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 |-------|-------------|
 | `/briefing-morning` | Combined calendar + email + donor briefing (multi-agent orchestration) |
 | `/agent-status` | Health check for all agent servers and APIs |
-| `/usage-counter` | Counts this machine's Claude Code usage from its transcripts into transfer files for the usage ledger (`skills/usage-counter/FORMAT.md`); numbers, ids and times only |
+| `/usage-counter` | Counts this machine's Claude Code usage from its transcripts into transfer files for the usage ledger (`skills/usage-counter/FORMAT.md`); numbers, ids and times only. Also the status-line logger and the Mac's hourly poster and its installer |
 
 ## Prerequisites
 

@@ -1,6 +1,6 @@
 ---
 name: usage-counter
-description: Use when asked to count this machine's Claude Code usage, run the usage counter, save this machine's usage history before its transcripts expire, or see what the counter would write (dry run). Reads the transcripts under ~/.claude/projects and writes usage transfer files (FORMAT.md) to an outbox for the usage ledger; it copies numbers, ids, times and model names, never conversation text.
+description: Use when asked to count this machine's Claude Code usage, run the usage counter, save this machine's usage history before its transcripts expire, see what the counter would write (dry run), set up or check the status-line logger, or install, check or remove the Mac's hourly usage poster. Reads the transcripts under ~/.claude/projects and writes usage transfer files (FORMAT.md) to an outbox for the usage ledger; it copies numbers, ids, times and model names, never conversation text.
 allowed-tools: Bash
 ---
 
@@ -62,10 +62,12 @@ Where the outbox is:
 
 - **The assistant's container:** `/workspace/local/usage-ledger/inbox/docker3-assistant/`,
   which is the ledger's inbox; the ingester picks the files up from there.
-- **The Mac:** a local outbox. An hourly job (Build 2 of the design, not built yet) posts each
-  new file to the usage receiver on docker-3 with `POST /v1/files`. Until then the files wait
-  in the outbox, which is the point of running the counter early: transcripts older than
-  `cleanupPeriodDays` (30 by default) are deleted by Claude Code a day at a time.
+- **The Mac:** `~/.local/share/usage-ledger/outbox`. The hourly job (below) posts each new
+  file to the usage ledger's receiver with `POST /v1/files`. Until it is installed the files
+  wait in the outbox, which is the point of running the counter early: transcripts older than
+  `cleanupPeriodDays` (30 by default) are deleted by Claude Code a day at a time. Use the same
+  `--machine` name as the job will: the ledger refuses a file whose header names another
+  machine than the token it arrived with.
 
 ## What a run writes
 
@@ -77,3 +79,59 @@ Where the outbox is:
 - Re-running is safe. The state file lists what has been written, per counter version, and a
   resumed session's copies of earlier messages are written once. If the state file is lost,
   the next run writes everything again and the ingester sees the rows it already has.
+
+## The status-line logger
+
+`scripts/statusline_logger.py` is a Claude Code status line that also logs the weekly meter.
+Each run reads the status-line JSON on stdin, prints the display, then appends one `reading`
+record (FORMAT.md) to a spool. The spool rolls into a transfer file in the outbox once its
+oldest reading is an hour old or it holds 500 readings.
+
+```bash
+python3 -I <skill-dir>/scripts/statusline_logger.py --machine <name> --outbox <dir> \
+    --spool <file> [--fable-file <file>] [--log-only]
+python3 -I <skill-dir>/scripts/statusline_logger.py --flush --machine <name> --outbox <dir> --spool <file>
+```
+
+- **The display:** `<model> · Effort: <level> · Context: <n>%`, as the assistant's status line
+  printed it before, then `· Week: <n>%` (the all-models weekly figure) and
+  `· Fable: <n>% (<age> ago)` from `--fable-file`, a small JSON file holding the usage reader's
+  `fable_pct` and `read_at`. A field with no value is left out. `--log-only` prints nothing, for a
+  machine whose status line is another script.
+- **What a reading keeps:** the paths FORMAT.md lists under "The status-line snapshot", with the
+  run's time and the session id. No path, name, free text or dollar figure. A run whose input has
+  no weekly figure (before the session's first response) logs nothing.
+- **It never breaks the status line:** the display is printed and flushed before any logging,
+  a logging failure is swallowed (one line on stderr), the spool's lock is waited on for 50 ms
+  at most, and the run exits 0 (`tests/test_statusline_logger.py`).
+- **`--flush`** rolls whatever is spooled: exit 0 done, 2 bad arguments, 3 the files could not
+  be written (the spool is kept).
+
+## The Mac's hourly job
+
+`scripts/usage_poster.py` is the job; `scripts/usage_mac_install.py` installs and removes it.
+Each hourly run runs the counter (`--auth-mode subscription`) and the logger's `--flush`, then
+posts each outbox file with curl:
+
+- a 201 for the file's own SHA-256 moves it to `<data-dir>/posted/`, deleted 60 days later;
+- a 400 or 413 (the receiver will never take it) moves it to `<data-dir>/rejected/`, kept;
+- anything else (no answer, 401, 429, 507, 5xx) leaves it in the outbox and stops the run; the
+  next hour tries again. A file not yet posted is never deleted (`tests/test_usage_poster.py`,
+  the failure, rejection and pruning tests);
+- every attempt is a line in `<data-dir>/sent-log.jsonl` (file, SHA-256, time, HTTP status,
+  outcome, stored name). Output goes to `~/Library/Logs/usage-ledger/poster.log`.
+
+The token is the keychain item service `usage-receiver`, account `<machine>` (or a 0600 file
+with `--token-file`). It reaches curl on stdin, never on a command line, and is never printed
+(`test_the_token_goes_to_curl_on_stdin_never_on_its_command_line_or_in_any_output`).
+
+The install is a dry run first; it prints the plist, the paths, the token's place, the curl
+shape and every command, then a plan digest. The same command with
+`--apply --expect <digest>` posts a test file, requires a 201 stored under this machine's name,
+writes the plist and loads the job. `--uninstall` removes the job and keeps the data. The
+receiver's URL is a parameter of both scripts.
+
+What only the Mac can test (the suite uses fakes for each): that `/usr/bin/python3` runs under
+launchd; that `security find-generic-password -w` reads the item from a LaunchAgent without a
+prompt; `launchctl bootstrap`, `print` and `bootout` themselves; the system curl's `-H @-`; and
+that the Mac reaches the receiver over the tailnet.
