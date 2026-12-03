@@ -64,7 +64,7 @@ types bound shape and length, not vocabulary.
 |---|---|---|---|
 | kind | token | no | `header` |
 | format | integer | no | `1` |
-| producer | token | no | `usage-counter` or `statusline-logger` |
+| producer | token | no | `usage-counter`, `statusline-logger`, or `usage-mac-install` (the Mac installer's test file: a header and no records) |
 | producer_version | integer | no | 1 or more |
 | machine | machine | no | the sender's name for itself; the ingester refuses a file whose header names another machine than its inbox folder |
 | sent_utc | timestamp | no | the sender's clock when the file was written |
