@@ -20,7 +20,8 @@ is still the same, then:
 2. posts a test file, a header line with no records, and requires a 201 for exactly those bytes,
    stored under ``<machine>/`` (so the token is this machine's);
 3. writes the plist to ``~/Library/LaunchAgents/local.usage-ledger.poster.plist``;
-4. ``launchctl bootout`` of any earlier copy, ``launchctl bootstrap gui/<uid>``, and
+4. ``launchctl bootout`` of any earlier copy, ``launchctl bootstrap gui/<uid>`` (up to three
+   tries a second apart, since bootout can return before launchd has let the old copy go), and
    ``launchctl print`` to check it is loaded. RunAtLoad runs the first hour's job at once.
 
 If the test post fails, nothing is installed. ``--uninstall`` boots the job out and removes the
@@ -50,6 +51,7 @@ import usage_poster as up  # noqa: E402  the token rules and the post itself, sh
 LABEL = "local.usage-ledger.poster"
 SCRIPTS = ("usage_poster.py", "usage_counter.py", "statusline_logger.py")
 INTERVAL = 3600
+BOOTSTRAP_TRIES = 3
 
 
 class Failed(Exception):
@@ -249,7 +251,14 @@ def apply(args) -> None:
     print("wrote %s" % p["plist"])
     domain = "gui/%d" % os.getuid()
     launchctl(args, "bootout", "%s/%s" % (domain, LABEL))
-    if launchctl(args, "bootstrap", domain, p["plist"]) != 0:
+    # bootout can return before launchd has let an old copy go, and a bootstrap at once then fails:
+    # try again after a second, three tries in all.
+    for attempt in range(BOOTSTRAP_TRIES):
+        if launchctl(args, "bootstrap", domain, p["plist"]) == 0:
+            break
+        if attempt + 1 < BOOTSTRAP_TRIES:
+            time.sleep(1)
+    else:
         raise Failed("launchctl bootstrap %s %s failed; the plist is written, the job is not loaded" % (domain,
                                                                                                        p["plist"]))
     if launchctl(args, "print", "%s/%s" % (domain, LABEL)) != 0:

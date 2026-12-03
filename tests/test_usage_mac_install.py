@@ -207,6 +207,19 @@ def test_a_failed_bootstrap_is_reported(rig):
     assert r.returncode == 3 and "bootstrap" in r.stdout + r.stderr
 
 
+def test_a_bootstrap_that_fails_while_the_old_copy_is_still_going_is_tried_again(rig):
+    """On a reinstall, bootout returns before launchd has let the old job go, and a bootstrap at
+    once can fail; it is tried again after a second."""
+    fakes.write_exe(rig.launchctl, f"""
+printf '%s\\n' "$*" >> "{rig.bin}/launchctl.calls"
+if [ "$1" = bootstrap ] && [ ! -e "{rig.bin}/bootstrap.once" ]; then touch "{rig.bin}/bootstrap.once"; exit 5; fi
+exit 0
+""")
+    r = rig.run("--apply", "--expect", rig.digest())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c.split()[0] for c in fakes.calls(rig.bin, "launchctl")] == ["bootout", "bootstrap", "bootstrap", "print"]
+
+
 def test_the_token_can_come_from_stdin_into_a_0600_file(rig):
     tf = rig.home / ".local" / "share" / "usage-ledger" / "receiver-token"
     d = rig.digest("--token-file", str(tf), "--token-stdin")
