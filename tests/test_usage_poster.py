@@ -111,6 +111,16 @@ def test_the_token_goes_to_curl_on_stdin_never_on_its_command_line_or_in_any_out
     assert TOKEN not in everything
 
 
+def test_curl_does_not_read_a_curlrc(rig):
+    # review P2: a ~/.curlrc with trace-ascii would write the Authorization header to disk
+    trace = rig.tmp / "trace.txt"
+    (rig.tmp / ".curlrc").write_text('trace-ascii = "%s"\n' % trace)
+    rig.put(A)
+    assert rig.run().returncode == 0
+    assert not trace.exists()
+    assert fakes.calls(rig.bin, "curl")[0].startswith("-q ")  # one call; its -w value holds a newline
+
+
 def test_dot_names_and_other_files_are_not_posted(rig):
     rig.put("." + A + ".tmp")
     rig.put("notes.txt")

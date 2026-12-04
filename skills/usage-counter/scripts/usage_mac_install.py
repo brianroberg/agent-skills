@@ -85,7 +85,7 @@ def plist_text(args, p: dict) -> str:
 
 
 def curl_shape(args) -> str:
-    return ("/usr/bin/curl -sS --max-time %d --connect-timeout 15 -H @- -H 'Content-Type: application/x-ndjson' "
+    return ("/usr/bin/curl -q -sS --max-time %d --connect-timeout 15 -H @- -H 'Content-Type: application/x-ndjson' "
             "--data-binary @<file> -w '\\n%%{http_code}' %s/v1/files\n"
             "    with the line \"Authorization: Bearer <token>\" on curl's stdin, never on its command line"
             % (up.CURL_MAX_TIME, args.receiver.rstrip("/")))

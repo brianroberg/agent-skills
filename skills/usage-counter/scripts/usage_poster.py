@@ -119,8 +119,9 @@ def read_token(args) -> tuple:
 
 
 def post(path: str, url: str, token: str, curl: str) -> tuple:
-    """(HTTP status, parsed JSON answer or None). Status 0: no answer."""
-    cmd = [curl, "-sS", "--max-time", str(CURL_MAX_TIME), "--connect-timeout", "15", "-H", "@-",
+    """(HTTP status, parsed JSON answer or None). Status 0: no answer. ``-q``, which curl honours only
+    as its first argument, keeps a ~/.curlrc out (one with trace-ascii would write the token)."""
+    cmd = [curl, "-q", "-sS", "--max-time", str(CURL_MAX_TIME), "--connect-timeout", "15", "-H", "@-",
            "-H", "Content-Type: application/x-ndjson", "--data-binary", "@" + path,
            "-w", "\n%{http_code}", url.rstrip("/") + "/v1/files"]
     r = subprocess.run(cmd, input="Authorization: Bearer %s\n" % token, capture_output=True, text=True,
