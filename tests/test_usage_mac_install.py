@@ -294,6 +294,30 @@ def test_a_token_from_stdin_is_saved_only_once_the_test_post_takes_it(rig):
     assert tf.read_text() == TOKEN + "\n" and (tf.stat().st_mode & 0o777) == 0o600
 
 
+def _installer_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("usage_mac_install_inproc", SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_a_token_typed_at_a_terminal_is_asked_for_without_echo(tmp_path, monkeypatch):
+    # review I5: on a terminal, readline() showed no prompt and echoed the pasted token
+    import io
+    m = _installer_module()
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    asked = []
+    monkeypatch.setattr(m.sys, "stdin", Terminal(""))
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": asked.append(prompt) or TOKEN)
+    assert m.token_from_stdin(str(tmp_path / "receiver-token")) == TOKEN
+    assert asked and "token" in asked[0].lower()
+
+
 def test_token_stdin_needs_a_token_file(rig):
     assert rig.run("--token-stdin").returncode == 2
 

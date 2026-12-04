@@ -35,6 +35,7 @@ Standard library only, Python 3.9 or later. Exit: 0 done · 2 bad arguments · 3
 from __future__ import annotations
 
 import argparse
+import getpass
 import hashlib
 import json
 import os
@@ -183,8 +184,12 @@ def warnings(args) -> list:
 
 
 def token_from_stdin(path: str) -> str:
-    """The token given on stdin, checked, and not yet saved: it is saved once the test post takes it."""
-    token = sys.stdin.readline().strip()
+    """The token given on stdin, checked, and not yet saved: it is saved once the test post takes it.
+    At a terminal it is asked for with no echo, so it is not on the screen or in the scrollback."""
+    if sys.stdin.isatty():
+        token = getpass.getpass("The token the receiver issued for this machine (not shown): ").strip()
+    else:
+        token = sys.stdin.readline().strip()
     why = up.token_problem(token)
     if why:
         raise Failed("the token on stdin is not usable: %s" % why)
