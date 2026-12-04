@@ -270,6 +270,9 @@ later request is not a signal here). A request answered after that would show as
   message.
 - A lost state file means the next run writes everything again; the ingester finds the
   rows already stored, compares them, and records any difference.
+- A `reading` has no id. The ingester keeps one row per (machine, `source`, `session_id`,
+  `ts`, `meter`) and counts a repeat as a duplicate, so a reading sent twice (the status-line
+  logger stopped between writing a part and emptying its spool) is stored once.
 
 ## Versions
 
