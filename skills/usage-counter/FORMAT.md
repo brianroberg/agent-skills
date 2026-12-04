@@ -26,6 +26,12 @@ A violation is reported by record kind, field path, value type and length, witho
 The check is the guard that keeps conversation text out of the files: a transcript is read
 whole, but only these fields leave it.
 
+`project` is the session's working directory as Claude Code names its folder under
+`projects/` (separators turned into `-`, the last 64 characters kept). It is kept readable on
+purpose: the ledger is the owner's own, and usage per project needs the name. The project
+type's characters (letters, digits, `.`, `_`, `-`) keep free text out (decided 2026-12-04;
+hashing it instead would be a one-line change).
+
 ## The file
 
 - UTF-8, one JSON object per line, each line ending in `\n`. The counter writes ASCII only
