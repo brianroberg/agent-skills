@@ -158,8 +158,10 @@ def display(data, fable, now: int) -> str:
                   if isinstance(v, str)), "--")
     effort = _get(data, "effort", "level")
     context = context_share(data)
-    parts = [model, "Effort: " + (effort if isinstance(effort, str) else "--"),
-             "Context: " + (_pct(context) if context is not None else "--")]
+    shown = _pct(context) if context is not None else "--"
+    if shown == "0%":  # all zeros after a compaction, until the next reply: no figure, as cmux shows
+        shown = "--"
+    parts = [model, "Effort: " + (effort if isinstance(effort, str) else "--"), "Context: " + shown]
     week = _get(data, "rate_limits", "seven_day", "used_percentage")
     if _number(week):
         parts.append("Week: " + _pct(week))

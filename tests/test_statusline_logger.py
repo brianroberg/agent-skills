@@ -173,7 +173,14 @@ def test_context_shows_no_figure_rather_than_one_on_another_base(rig):
                    {"context_window_size": 1000000, "current_usage": {"input_tokens": "many"}, "used_percentage": 39},
                    # a missing count leaves the figure out, as the cmux status line does (review L3)
                    {"context_window_size": 1000000, "used_percentage": 39,
-                    "current_usage": {"input_tokens": 400000, "output_tokens": 8}}):
+                    "current_usage": {"input_tokens": 400000, "output_tokens": 8}},
+                   # all zeros after a compaction, and a share that rounds to 0, show no figure (review L2)
+                   {"context_window_size": 1000000, "used_percentage": 0,
+                    "current_usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
+                                      "cache_read_input_tokens": 0}},
+                   {"context_window_size": 1000000, "used_percentage": 1,
+                    "current_usage": {"input_tokens": 4000, "output_tokens": 0, "cache_creation_input_tokens": 0,
+                                      "cache_read_input_tokens": 0}}):
         r, _ = rig.run({"context_window": window})
         assert r.stdout.decode() == "-- · Effort: -- · Context: --", window
 
