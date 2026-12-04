@@ -69,23 +69,45 @@ check "a failed update is retried" "1" "$(wc -l < "$calls" | tr -d ' ')"
 check "empty input prints a placeholder" "Claude" "$(run '')"
 check "null model prints a placeholder" "Claude" "$(run '{"model":null}')"
 
-# 8. Context use follows the effort level, as a whole percent; absent or null, it is left out.
+# 8. Context use follows the effort level, as a whole percent of the model's full context
+#    window: current_usage's input, cache-creation and cache-read tokens over
+#    context_window_size. Claude Code's own used_percentage is a share of the auto-compact
+#    window (400k by default on a 1M model), so it is not read, and each fixture carries
+#    the used_percentage Claude Code would send beside it. With no current_usage, a count
+#    missing, or no window size, the part is left out rather than shown on another base.
 #    Zero is left out too: after a compaction, until the next model reply, Claude Code
-#    sends 0 with all-zero token counts, and its docs say to treat that as empty.
-ctx='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"used_percentage":12}}'
-ctx_frac='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"used_percentage":41.6}}'
-ctx_null='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"used_percentage":null}}'
-ctx_only='{"model":{"display_name":"Fable 5.2"},"context_window":{"used_percentage":1}}'
-ctx_compacted='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"total_input_tokens":0,"total_output_tokens":0,"context_window_size":1000000,"current_usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"used_percentage":0,"remaining_percentage":100}}'
-ctx_half='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"used_percentage":0.5}}'
-ctx_tiny='{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":{"used_percentage":0.3}}'
+#    sends current_usage null or all zeros, and its docs say to treat both as empty.
+cw() { printf '{"model":{"display_name":"Fable 5.2"},"effort":{"level":"high"},"context_window":%s}' "$1"; }
+# Tokens picked so that dropping any one of the three counts, or adding output, changes the figure.
+ctx=$(cw '{"context_window_size":1000000,"used_percentage":30,"current_usage":{"input_tokens":10000,"output_tokens":30000,"cache_creation_input_tokens":20000,"cache_read_input_tokens":90000}}')
+# The full shape Claude Code sends, with the figures Brian read on 2026-12-04: 157,098 tokens, used_percentage 39.
+ctx_full=$(cw '{"total_input_tokens":157098,"total_output_tokens":4200,"context_window_size":1000000,"used_percentage":39,"remaining_percentage":61,"current_usage":{"input_tokens":98,"output_tokens":4200,"cache_creation_input_tokens":2000,"cache_read_input_tokens":155000}}')
+ctx_frac=$(cw '{"context_window_size":200000,"used_percentage":45,"current_usage":{"input_tokens":200,"output_tokens":900,"cache_creation_input_tokens":3000,"cache_read_input_tokens":80000}}')
+ctx_only='{"model":{"display_name":"Fable 5.2"},"context_window":{"context_window_size":1000000,"used_percentage":3,"current_usage":{"input_tokens":1000,"output_tokens":500,"cache_creation_input_tokens":0,"cache_read_input_tokens":9000}}}'
+ctx_compacted=$(cw '{"total_input_tokens":0,"total_output_tokens":0,"context_window_size":1000000,"current_usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"used_percentage":0,"remaining_percentage":100}')
+ctx_half=$(cw '{"context_window_size":1000000,"used_percentage":1,"current_usage":{"input_tokens":500,"output_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":4000}}')
+ctx_tiny=$(cw '{"context_window_size":1000000,"used_percentage":1,"current_usage":{"input_tokens":300,"output_tokens":100,"cache_creation_input_tokens":200,"cache_read_input_tokens":2500}}')
+ctx_usage_null=$(cw '{"context_window_size":1000000,"used_percentage":39,"current_usage":null}')
+ctx_no_size=$(cw '{"used_percentage":12,"current_usage":{"input_tokens":10000,"output_tokens":0,"cache_creation_input_tokens":20000,"cache_read_input_tokens":90000}}')
+ctx_zero_size=$(cw '{"context_window_size":0,"used_percentage":12,"current_usage":{"input_tokens":10000,"output_tokens":0,"cache_creation_input_tokens":20000,"cache_read_input_tokens":90000}}')
+ctx_count_missing=$(cw '{"context_window_size":1000000,"used_percentage":30,"current_usage":{"input_tokens":10000,"output_tokens":0,"cache_creation_input_tokens":20000}}')
+ctx_pct_only=$(cw '{"used_percentage":12}')
 check "context percent follows the effort" "Fable 5.2 · high · Context 12%" "$(run "$ctx")"
+check "the percent is of the full window, not the auto-compact window" "Fable 5.2 · high · Context 16%" "$(run "$ctx_full")"
 check "context percent is rounded" "Fable 5.2 · high · Context 42%" "$(run "$ctx_frac")"
-check "null context percent is left out" "Fable 5.2 · high" "$(run "$ctx_null")"
 check "context percent without effort" "Fable 5.2 · Context 1%" "$(run "$ctx_only")"
 check "zero percent after a compaction is left out" "Fable 5.2 · high" "$(run "$ctx_compacted")"
 check "a percent that rounds to one is shown" "Fable 5.2 · high · Context 1%" "$(run "$ctx_half")"
 check "a percent that rounds to zero is left out" "Fable 5.2 · high" "$(run "$ctx_tiny")"
+check "null current_usage is left out, not replaced by used_percentage" "Fable 5.2 · high" "$(run "$ctx_usage_null")"
+check "a missing window size is left out" "Fable 5.2 · high" "$(run "$ctx_no_size")"
+check "a zero window size is left out" "Fable 5.2 · high" "$(run "$ctx_zero_size")"
+# The size guard and the jq call's 2>/dev/null each hide a division by zero, so this check
+# fails when both are gone or when the figure is computed outside jq (bash's $(( )) prints
+# "division by 0"); stdout is the same in those cases, so the other checks pass.
+check "a zero window size prints nothing on stderr" "" "$(cat "$work/stderr")"
+check "a missing token count is left out" "Fable 5.2 · high" "$(run "$ctx_count_missing")"
+check "used_percentage alone is not shown" "Fable 5.2 · high" "$(run "$ctx_pct_only")"
 : > "$calls"
 run "$ctx_compacted" CMUX_WORKSPACE_ID=WS-5 CMUX_SURFACE_ID=LLLLLLLL-2222 CMUX_BUNDLED_CLI_PATH="$fake" > /dev/null
 check "the sidebar entry leaves out a zero percent too" \
