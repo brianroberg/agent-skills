@@ -399,6 +399,16 @@ def _read_fable(path):
         return None
 
 
+def _drop_stdout() -> None:
+    """Point fd 1 at /dev/null, so the flush at interpreter exit does not fail on the closed pipe."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, 1)
+        os.close(devnull)
+    except OSError:
+        pass
+
+
 def main(argv=None, stdin=None, now_ms=None, out=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     out = out if out is not None else sys.stdout.buffer
@@ -432,8 +442,12 @@ def main(argv=None, stdin=None, now_ms=None, out=None) -> int:
             text = display(data, _read_fable(args.fable_file if args else None), now)
         except Exception:  # noqa: BLE001
             text = SEP.join(["--", "Effort: --", "Context: --"])
-        out.write(text.encode("utf-8"))
-        out.flush()
+        try:
+            out.write(text.encode("utf-8"))
+            out.flush()
+        except OSError:  # Claude Code closed the pipe; the reading is still logged
+            if out is sys.stdout.buffer:
+                _drop_stdout()
     if args is not None:
         try:
             log_reading(args, data, now)

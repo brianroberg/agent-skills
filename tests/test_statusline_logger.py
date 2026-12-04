@@ -12,6 +12,7 @@ import fcntl
 import importlib.util
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -314,6 +315,20 @@ def test_garbage_on_stdin_still_prints_a_display(rig):
     r, _ = rig.run(None, stdin_bytes=b"\xff\xfe not json")
     assert r.returncode == 0 and r.stdout.decode() == "-- · Effort: -- · Context: --"
     assert rig.spooled() == []
+
+
+def test_a_closed_stdout_still_logs_the_reading_and_exits_0(rig):
+    # review L6: Claude Code may close the pipe on a run it abandons
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        r = subprocess.run([sys.executable, "-I", str(SCRIPT), *rig.args()], input=json.dumps(status_input()).encode(),
+                           stdout=write_end, stderr=subprocess.PIPE, env={"PATH": "/usr/bin:/bin"}, timeout=20,
+                           check=False)
+    finally:
+        os.close(write_end)
+    assert r.returncode == 0 and r.stderr == b""
+    assert len(rig.spooled()) == 1
 
 
 def test_missing_arguments_still_print_the_display(rig):
