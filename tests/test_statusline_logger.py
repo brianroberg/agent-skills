@@ -166,6 +166,17 @@ def test_context_is_a_share_of_the_models_full_window_not_the_auto_compact_windo
     assert r.stdout.decode() == "-- · Effort: -- · Context: 50%"
 
 
+@pytest.mark.parametrize("size,cache_read,shown", [(1000000, 165000, "17%"), (200000, 5000, "3%"),
+                                                    (1000000, 5000, "1%")])
+def test_context_rounds_a_half_up_as_the_cmux_status_line_does(rig, size, cache_read, shown):
+    # Python's %.0f rounds a half to the even number; jq's round, in the cmux script, rounds it up (review L4)
+    window = {"context_window_size": size, "used_percentage": 99,
+              "current_usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
+                                "cache_read_input_tokens": cache_read}}
+    r, _ = rig.run({"context_window": window})
+    assert r.stdout.decode() == "-- · Effort: -- · Context: " + shown
+
+
 def test_context_shows_no_figure_rather_than_one_on_another_base(rig):
     for window in ({"context_window_size": 1000000, "current_usage": None, "used_percentage": 39},
                    {"current_usage": FULL_WINDOW["current_usage"], "used_percentage": 39},

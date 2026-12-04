@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import math
 import os
 import sys
 import time
@@ -109,6 +110,11 @@ def _pct(v) -> str:
     return "%.0f%%" % v
 
 
+def _pct_half_up(v) -> str:
+    """A whole percent with a half rounded up, as jq's round does in the cmux status line."""
+    return "%d%%" % math.floor(v + 0.5)
+
+
 def age_text(age_ms: int) -> str:
     minutes = max(age_ms, 0) // 60000
     if minutes < 1:
@@ -158,7 +164,7 @@ def display(data, fable, now: int) -> str:
                   if isinstance(v, str)), "--")
     effort = _get(data, "effort", "level")
     context = context_share(data)
-    shown = _pct(context) if context is not None else "--"
+    shown = _pct_half_up(context) if context is not None else "--"
     if shown == "0%":  # all zeros after a compaction, until the next reply: no figure, as cmux shows
         shown = "--"
     parts = [model, "Effort: " + (effort if isinstance(effort, str) else "--"), "Context: " + shown]
