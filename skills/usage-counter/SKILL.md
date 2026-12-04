@@ -168,11 +168,12 @@ pull of the live clone changes. The same command with
 `--apply --expect <digest>` posts a test file, requires a 201 stored under this machine's name,
 writes the plist and loads the job. `--uninstall` (it needs no other argument) removes the job
 and keeps the outbox, the data folder, the log folder and the token, naming each as the job used
-it. The
-receiver's URL is a parameter of both scripts. It must be `https://`, unless its host is
+it. The receiver's URL is a parameter of both scripts. It must be `https://`, unless its host is
 loopback, a tailnet name (`*.ts.net`) or a tailnet address (100.64.0.0/10), where plain
-`http://` is taken because the tailnet or the host carries the token; both scripts refuse
-anything else with exit 2.
+`http://` is taken because the host, or the tailnet while Tailscale is up, carries the token;
+both scripts refuse anything else with exit 2. While Tailscale is down, 100.64.0.0/10 is
+ordinary carrier-grade NAT space and a post there would travel in clear, so keep the receiver
+on a `*.ts.net` name or check Tailscale is up before an install.
 
 What only the Mac can test (the suite uses fakes for each): that `/usr/bin/python3` runs under
 launchd; that `security find-generic-password -w` reads the item from a LaunchAgent without a

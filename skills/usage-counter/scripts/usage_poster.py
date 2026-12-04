@@ -86,7 +86,8 @@ TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 def receiver_problem(url: str) -> str | None:
     """None if the token may be sent to url: https anywhere; plain http only to loopback, a tailnet
-    name (``*.ts.net``) or a tailnet address (100.64.0.0/10), where WireGuard or the host carries it."""
+    name (``*.ts.net``) or a tailnet address (100.64.0.0/10), where the host, or WireGuard while
+    Tailscale is up, carries it."""
     if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):
         return "--receiver must be an http:// or https:// URL"
     try:
