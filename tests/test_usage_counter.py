@@ -262,12 +262,13 @@ def test_a_settled_message_becomes_one_record_between_a_header_and_a_counter_run
 
 
 def test_a_message_over_several_lines_is_one_record_with_first_and_last_times(env):
-    u = usage(out=321)
+    # the lines differ, so each field's source line is pinned (review C3): usage and stop_reason
+    # from the last line, the rest (model here) from the first
     write(env.transcript(), [
         api_request("r-1", 0),
-        assistant("msg_multi", 1, "r-1", u, n=1),
+        assistant("msg_multi", 1, "r-1", usage(out=1), n=1, model="claude-opus-5-5"),
         user(1.5),  # a tool result between the message's own content blocks
-        assistant("msg_multi", 2, "r-1", u, n=2, stop="end_turn"),
+        assistant("msg_multi", 2, "r-1", usage(out=321), n=2, stop="end_turn", model="claude-later-line"),
         api_request("r-2", 3),
     ])
     assert env.run()[0] == 0
@@ -275,6 +276,7 @@ def test_a_message_over_several_lines_is_one_record_with_first_and_last_times(en
     assert msg["first_ts"] == ts(1) and msg["last_ts"] == ts(2)
     assert msg["stop_reason"] == "end_turn"
     assert msg["usage_raw"]["output_tokens"] == 321
+    assert msg["model"] == "claude-opus-5-5"
 
 
 def test_advisor_iterations_and_their_cache_splits_are_kept_whole(env):
