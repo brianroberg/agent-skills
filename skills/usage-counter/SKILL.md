@@ -60,7 +60,7 @@ python3 <skill-dir>/scripts/usage_counter.py --machine <name> --outbox <dir>
 
 | option | meaning |
 |---|---|
-| `--machine NAME` | this machine's name in the ledger: 1 to 64 letters, digits, `_` or `-` (`docker3-assistant`, `brians-mbp`) |
+| `--machine NAME` | this machine's name in the ledger: 1 to 64 letters, digits, `_` or `-` (`docker3-assistant`, `brians-mbp`); a machine whose hourly job posts through the receiver (the Mac) takes 1 to 31, the token's name |
 | `--outbox DIR` | where the files go |
 | `--state FILE` | what has been written already; default `~/.local/state/usage-counter/<machine>.json`. Keep it outside the outbox |
 | `--projects DIR` | the transcripts; default `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects` |

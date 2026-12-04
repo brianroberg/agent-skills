@@ -63,6 +63,9 @@ hashing it instead would be a one-line change).
 
 A file posted to the receiver (`POST /v1/files`) gets one of these answers. The receiver
 stores a file under its token's machine name; it does not read the header to choose one.
+A machine that posts through the receiver needs a name of at most 31 characters, because the
+name is the token's name; the counter and the ingester take 64, for files written straight
+into the container.
 
 | answer | the poster |
 |---|---|
