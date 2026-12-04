@@ -153,6 +153,8 @@ def test_a_failed_post_keeps_the_file_and_stops_the_run(rig, status):
     rig.receiver.script = [status]
     r = rig.run()
     assert r.returncode == 1 and TOKEN not in r.stdout + r.stderr  # review P6
+    # round-2 finding R2T2: only a code outside the receiver's table (404 here) is named as such
+    assert ("is not an answer the receiver sends" in r.stdout) == (status == 404)
     assert len(rig.receiver.requests) == 1 and rig.names("outbox") == [A, B] and rig.names("posted") == []
     assert [(e["file"], e["http_status"], e["outcome"]) for e in rig.sent_log()] == [(A, status, "retry")]
     assert rig.run().returncode == 0  # the next hour
