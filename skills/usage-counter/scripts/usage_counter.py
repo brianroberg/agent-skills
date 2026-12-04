@@ -9,12 +9,15 @@ Reads every transcript under the projects folder (``$CLAUDE_CONFIG_DIR/projects`
 unanswered requests it has not written before as transfer files in the outbox, in the format
 ``FORMAT.md`` (next to this folder) specifies. Only the fields listed there leave a transcript:
 times, ids, model names, enum values and numbers. Every record is checked against that list
-before anything is written; one violation and the run writes nothing.
+before anything is written: a message or unanswered request that fails is set aside (not
+written; its id, reasons and time go to a local set-aside file), and if the run's own
+counter_run record fails, the run writes nothing.
 
 Standard library only, Python 3.9 or later, so it runs on the Mac's system Python.
 
-Exit codes: 0 done (or the dry run printed its counts) · 2 bad arguments · 3 refused: a record
-failed the format check, the state file could not be read, or a file could not be written.
+Exit codes: 0 done (or the dry run printed its counts) · 2 bad arguments · 3 refused: the run's
+counter_run record failed the format check, the state file could not be read, or a file could
+not be written.
 """
 from __future__ import annotations
 
