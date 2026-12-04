@@ -416,7 +416,11 @@ def main(argv=None) -> int:
     except SystemExit as e:
         return 2 if e.code else 0
     if args.uninstall:
-        uninstall(args)
+        try:
+            uninstall(args)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print("usage-mac-install: a step failed: %s" % what_failed(e))
+            return 3
         return 0
     text = plan(args)
     d = digest(text)

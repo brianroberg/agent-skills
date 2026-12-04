@@ -507,6 +507,19 @@ def test_a_dry_run_whose_keychain_check_times_out_exits_3(rig, monkeypatch, caps
     assert "security" in capsys.readouterr().out
 
 
+def test_an_uninstall_whose_launchctl_times_out_exits_3_naming_it(rig, monkeypatch, capsys):
+    # round-2 finding R2I3: I7's handling stopped short of uninstall
+    monkeypatch.setenv("HOME", str(rig.home))
+    m = _installer_module()
+
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+
+    monkeypatch.setattr(m.subprocess, "run", hang)
+    assert m.main(["--uninstall", "--launchctl", "/bin/launchctl"]) == 3
+    assert "launchctl did not finish" in capsys.readouterr().out
+
+
 def test_installer_is_python_39_syntax_and_standard_library_only():
     src = SCRIPT.read_text()
     tree = ast.parse(src, feature_version=(3, 9))
