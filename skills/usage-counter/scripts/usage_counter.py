@@ -494,8 +494,9 @@ def read_lines(path):
 
 def scan_tree(root):
     """Scans of every *.jsonl under root, skipping dot-names and files that cannot be read (one
-    line on stderr each, read again next run); the count of unparseable lines."""
-    scans, bad = [], 0
+    line on stderr each, read again next run); the count of unparseable lines; the count of files
+    skipped."""
+    scans, bad, skipped = [], 0, 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for name in sorted(filenames):
@@ -508,10 +509,11 @@ def scan_tree(root):
             except OSError as e:  # unreadable, or deleted by Claude Code's cleanup since the walk
                 print("usage-counter: skipped a transcript that could not be read (%s): %s"
                       % (e.__class__.__name__, os.path.relpath(path, root)), file=sys.stderr)
+                skipped += 1
                 continue
             bad += n_bad
             scans.append(scan_lines(path, rel[0] if len(rel) > 1 else None, lines))
-    return scans, bad
+    return scans, bad, skipped
 
 
 def load_state(path, machine):
@@ -604,11 +606,14 @@ def main(argv=None) -> int:
     aside_before = set(done.get("set_aside", []))
     unanswered_aside_before = set(done.get("unanswered_set_aside", []))
 
-    scans, unparseable = scan_tree(projects) if os.path.isdir(projects) else ([], 0)
+    scans, unparseable, skipped = scan_tree(projects) if os.path.isdir(projects) else ([], 0, 0)
     settle_ms = args.settle_seconds * 1000
     messages, pending = select(scans, emitted_messages | aside_before, run_ms, settle_ms)
     messages, aside = set_aside(messages, run_ms)
     unanswered = select_unanswered(scans, emitted_requests | unanswered_aside_before, run_ms, settle_ms)
+    if skipped:  # a skipped file may hold the response, and an unanswered request is never taken back
+        print("usage-counter: unanswered requests wait for a run that reads every transcript", file=sys.stderr)
+        unanswered = []
     unanswered, unanswered_aside = set_aside(unanswered, run_ms, "request_id")
     newest = max((s for s in scans if s.newest_ms is not None), key=lambda s: s.newest_ms, default=None)
     run = run_record(args.machine, run_ms, len(scans), unparseable, len(messages), pending, len(unanswered),

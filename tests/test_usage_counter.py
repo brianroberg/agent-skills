@@ -413,6 +413,25 @@ def test_a_transcript_that_cannot_be_read_is_skipped_and_the_rest_counted(env):
     assert "could not be read" in err and env.kind("counter_run")[0]["files_scanned"] == 1
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+def test_a_run_that_skipped_a_transcript_writes_no_unanswered_requests(env):
+    # round-2 finding R2C3 (a regression from C8): the response may be in the skipped file, and an
+    # unanswered request, once written, is never taken back
+    env.now = T0 + dt.timedelta(minutes=100)
+    write(env.transcript(), [api_request("r-1", 0)])
+    answer = env.transcript(name=SID2)
+    write(answer, [assistant("msg_1", 1, "r-1", sid=SID2)])
+    answer.chmod(0)
+    try:
+        code, out, err = env.run()
+    finally:
+        answer.chmod(0o600)
+    assert code == 0 and env.kind("unanswered_request") == [] and "could not be read" in err
+    env.now += dt.timedelta(minutes=1)
+    assert env.run()[0] == 0
+    assert env.kind("unanswered_request") == [] and [m["message_id"] for m in env.kind("message")] == ["msg_1"]
+
+
 def test_a_line_nested_too_deep_to_parse_counts_as_unparseable(env):
     # review C8: json raises RecursionError, not ValueError (at about 1,000 levels on Python 3.9)
     deep = '{"a":' * 100000 + "1" + "}" * 100000
