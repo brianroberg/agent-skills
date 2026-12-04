@@ -132,15 +132,34 @@ def fable_reading(text):
     return pct, read_ms
 
 
+CONTEXT_TOKEN_FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def context_share(data):
+    """The tokens in context as a percentage of the model's full window, else None.
+
+    Claude Code's own ``context_window.used_percentage`` is a share of the auto-compact window
+    (400k by default on a 1M model), so it is not used, even as a fallback (Brian, 2026-12-04).
+    """
+    size = _get(data, "context_window", "context_window_size")
+    usage = _get(data, "context_window", "current_usage")
+    if not _number(size) or size <= 0 or not isinstance(usage, dict):
+        return None
+    tokens = [usage.get(f, 0) for f in CONTEXT_TOKEN_FIELDS]
+    if not all(_number(t) for t in tokens):
+        return None
+    return sum(tokens) * 100 / size
+
+
 def display(data, fable, now: int) -> str:
     """Today's three fields (model, Effort, Context), then the week's all-models figure and the
     latest Fable reading with its age, each left out when absent."""
     model = next((v for v in (_get(data, "model", "display_name"), _get(data, "model", "id"))
                   if isinstance(v, str)), "--")
     effort = _get(data, "effort", "level")
-    context = _get(data, "context_window", "used_percentage")
+    context = context_share(data)
     parts = [model, "Effort: " + (effort if isinstance(effort, str) else "--"),
-             "Context: " + (_pct(context) if _number(context) else "--")]
+             "Context: " + (_pct(context) if context is not None else "--")]
     week = _get(data, "rate_limits", "seven_day", "used_percentage")
     if _number(week):
         parts.append("Week: " + _pct(week))

@@ -96,7 +96,10 @@ python3 -I <skill-dir>/scripts/statusline_logger.py --flush --machine <name> --o
 - **The display:** `<model> · Effort: <level> · Context: <n>%`, as the assistant's status line
   printed it before, then `· Week: <n>%` (the all-models weekly figure) and
   `· Fable: <n>% (<age> ago)` from `--fable-file`, a small JSON file holding the usage reader's
-  `fable_pct` and `read_at`. A field with no value is left out. `--log-only` prints nothing, for a
+  `fable_pct` and `read_at`. A field with no value is left out. The Context figure is the tokens
+  in context (`current_usage`: input, cache creation and cache read) over `context_window_size`,
+  the model's full window. Claude Code's `used_percentage` is a share of the auto-compact window
+  and is not shown. `--log-only` prints nothing, for a
   machine whose status line is another script.
 - **What a reading keeps:** the paths FORMAT.md lists under "The status-line snapshot", with the
   run's time and the session id. No path, name, free text or dollar figure. A run whose input has

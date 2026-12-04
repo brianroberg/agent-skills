@@ -144,10 +144,35 @@ def test_the_snapshot_drops_no_dollar_figure_by_accident(mod):
 def test_the_display_keeps_todays_three_fields_and_adds_the_week_and_fable(mod, rig):
     rig.fable.write_text(json.dumps({"all_models_pct": 84, "fable_pct": 87, "read_at": "2026-12-03T14:09:05+00:00",
                                      "fable_resets": "2026-12-10T15:00:00+00:00"}))
-    assert rig.call(mod, status_input()) == (
-        0, "Opus 5.5 · Effort: xhigh · Context: 34% · Week: 85% · Fable: 87% (14m ago)")
-    r, _ = rig.run(status_input())  # the same through the real interface: stdin to stdout
-    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh · Context: 34% · Week: 85% ")
+    assert rig.call(mod, status_input(context_window=FULL_WINDOW)) == (
+        0, "Opus 5.5 · Effort: xhigh · Context: 16% · Week: 85% · Fable: 87% (14m ago)")
+    r, _ = rig.run(status_input(context_window=FULL_WINDOW))  # the same through the real interface: stdin to stdout
+    assert r.returncode == 0 and r.stdout.decode().startswith("Opus 5.5 · Effort: xhigh · Context: 16% · Week: 85% ")
+
+
+# The numbers Claude Code sent on 2026-12-04: 157,098 tokens in a 1,000,000 window. Its own
+# used_percentage (39) is a share of the 400k auto-compact window, which the display ignores.
+FULL_WINDOW = {"context_window_size": 1000000, "used_percentage": 39,
+               "current_usage": {"input_tokens": 2, "output_tokens": 8, "cache_creation_input_tokens": 1792,
+                                 "cache_read_input_tokens": 155304}}
+
+
+def test_context_is_a_share_of_the_models_full_window_not_the_auto_compact_window(rig):
+    r, _ = rig.run({"context_window": FULL_WINDOW})
+    assert r.stdout.decode() == "-- · Effort: -- · Context: 16%"
+    half = {"context_window_size": 200000, "used_percentage": 99,
+            "current_usage": {"input_tokens": 10, "cache_read_input_tokens": 99990}}
+    r, _ = rig.run({"context_window": half})  # a missing token field counts as zero
+    assert r.stdout.decode() == "-- · Effort: -- · Context: 50%"
+
+
+def test_context_shows_no_figure_rather_than_one_on_another_base(rig):
+    for window in ({"context_window_size": 1000000, "current_usage": None, "used_percentage": 39},
+                   {"current_usage": FULL_WINDOW["current_usage"], "used_percentage": 39},
+                   {"context_window_size": 0, "current_usage": FULL_WINDOW["current_usage"], "used_percentage": 39},
+                   {"context_window_size": 1000000, "current_usage": {"input_tokens": "many"}, "used_percentage": 39}):
+        r, _ = rig.run({"context_window": window})
+        assert r.stdout.decode() == "-- · Effort: -- · Context: --", window
 
 
 def test_fields_that_are_absent_show_as_todays_status_line_shows_them(rig):
