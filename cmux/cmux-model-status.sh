@@ -62,9 +62,17 @@ fi
 input=$(cat)
 model=$(jq -r '.model.display_name // .model.id // empty' <<<"$input" 2>/dev/null)
 effort=$(jq -r '.effort.level // empty' <<<"$input" 2>/dev/null)
-# A zero percent is left out like a missing one: after a compaction, until the next
-# model reply, Claude Code sends 0.
-context=$(jq -r '.context_window.used_percentage | numbers | round | select(. > 0)' <<<"$input" 2>/dev/null)
+# Context is a share of the model's full window: the input, cache-creation and
+# cache-read tokens of current_usage over context_window_size. Claude Code's own
+# used_percentage is a share of the auto-compact window, so it is not read, and when a
+# count or the window size is missing the part is left out rather than shown on that
+# other base. A zero percent is left out like a missing one: after a compaction, until
+# the next model reply, Claude Code sends current_usage null or all zeros.
+context=$(jq -r '.context_window
+  | [.current_usage | .input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens] as $tokens
+  | .context_window_size as $size
+  | select(($tokens | all(type == "number")) and ($size | type == "number") and $size > 0)
+  | ($tokens | add) * 100 / $size | round | select(. > 0)' <<<"$input" 2>/dev/null)
 label="${model:-Claude}${effort:+ · $effort}${context:+ · Context $context%}"
 
 if [ -n "$CMUX_WORKSPACE_ID" ]; then
