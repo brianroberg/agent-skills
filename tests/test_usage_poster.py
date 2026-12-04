@@ -121,6 +121,15 @@ def test_curl_does_not_read_a_curlrc(rig):
     assert fakes.calls(rig.bin, "curl")[0].startswith("-q ")  # one call; its -w value holds a newline
 
 
+def test_curl_does_not_send_the_post_through_a_proxy(rig):
+    # round-2 finding R2P2: with http_proxy set, a plain-http post (and its token) went to the proxy,
+    # which can be off the tailnet; here the proxy is a dead port, so a proxied post would fail
+    rig.put(A)
+    r = rig.run(env={"http_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert rig.names("posted") == [A] and len(rig.receiver.requests) == 1
+
+
 def test_dot_names_and_other_files_are_not_posted(rig):
     rig.put("." + A + ".tmp")
     rig.put("notes.txt")
