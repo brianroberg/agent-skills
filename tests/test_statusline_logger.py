@@ -347,6 +347,32 @@ def test_a_held_lock_skips_the_reading_and_the_display_comes_within_the_budget(r
     assert rig.spooled() == []
 
 
+def test_the_display_is_flushed_before_any_logging(mod, rig, monkeypatch):
+    # review L5: pins the docstring's "printed and flushed before any logging"
+    class Out(io.BytesIO):
+        flushed = b""
+
+        def flush(self):
+            self.flushed = self.getvalue()
+
+    out, seen = Out(), {}
+    monkeypatch.setattr(mod, "log_reading", lambda args, data, now: seen.setdefault("at_log", out.flushed))
+    assert mod.main(rig.args(), stdin=json.dumps(status_input()).encode(), now_ms=lambda: NOW_MS, out=out) == 0
+    assert seen["at_log"].startswith(b"Opus 5.5 \xc2\xb7 Effort: xhigh")
+
+
+def test_a_held_lock_is_waited_on_for_50_ms_at_most(mod, rig):
+    # review L5: pins the docstring's 50 ms, in-process so Python's start-up is not in the figure
+    rig.spool.parent.mkdir(parents=True)
+    args = mod.parse_args(rig.args())
+    with open(rig.spool, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        start = time.monotonic()
+        mod.log_reading(args, status_input(), NOW_MS)
+        took = time.monotonic() - start
+    assert 0.04 <= took < 0.15 and rig.spooled() == []
+
+
 def test_a_reading_that_fails_the_format_check_is_not_written(mod, rig, monkeypatch):
     monkeypatch.setattr(mod, "build_snapshot", lambda data: {"note": f"{MARK} sentence with spaces"})
     code, shown = rig.call(mod, status_input())
