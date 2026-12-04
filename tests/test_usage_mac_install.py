@@ -531,6 +531,15 @@ def test_the_test_post_header_carries_the_counters_format_version(rig):
     assert head["format"] == uc.FORMAT_VERSION and head["producer"] == "usage-mac-install"
 
 
+def test_what_failed_names_the_tool_or_the_path_and_never_the_commands_arguments():
+    # round-2 finding R2D1: pins the docstring's "never a token" (it prints the tool's name only)
+    m = _installer_module()
+    said = m.what_failed(subprocess.TimeoutExpired(["/usr/bin/curl", "-H", "Authorization: Bearer " + TOKEN], 150))
+    assert said == "curl did not finish within 150 s" and TOKEN not in said
+    assert m.what_failed(PermissionError(13, "denied", "/synthetic/x.plist")) == "PermissionError on /synthetic/x.plist"
+    assert m.what_failed(OSError(28, "No space left on device")) == "OSError"  # no path to name
+
+
 def test_installer_is_python_39_syntax_and_standard_library_only():
     src = SCRIPT.read_text()
     tree = ast.parse(src, feature_version=(3, 9))

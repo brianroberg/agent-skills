@@ -36,8 +36,9 @@ naming each as the plist named it, and prints how to remove the keychain item wh
 one.
 
 Standard library only, Python 3.9 or later. Exit: 0 done · 2 bad arguments · 3 a step failed or
-timed out, or a dry-run check could not finish (it says which, with the path or the tool; nothing
-after it ran) · 4 the plan differs from the digest given.
+timed out, or a dry-run check could not finish (it says which: the tool that timed out, or the
+error and its path when the error names one; nothing after it ran) · 4 the plan differs from the
+digest given.
 """
 from __future__ import annotations
 
@@ -403,7 +404,8 @@ def parse_args(argv):
 
 
 def what_failed(e: Exception) -> str:
-    """A failed step in a line: the tool that timed out, or the error and its path. Never a token."""
+    """A failed step in a line: the tool that timed out (its name only, never the command's
+    arguments, so never a token), or the error and its path when the error names one."""
     if isinstance(e, subprocess.TimeoutExpired):
         cmd = e.cmd if isinstance(e.cmd, (list, tuple)) else [e.cmd]
         return "%s did not finish within %s s" % (os.path.basename(str(cmd[0])), e.timeout)
