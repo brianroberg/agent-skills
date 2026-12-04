@@ -19,11 +19,18 @@ a change goes live when it is merged and that clone is pulled.
 ### `cmux-model-status.sh`
 
 As the status line, it reads Claude Code's status JSON on stdin and prints
-`<model> · <effort> · Context N%`. The effort and context parts are left out when the
-input does not carry them, and a missing model prints `Claude`. A context percentage
-that rounds to zero is left out as well: after a compaction, until the next model reply,
-Claude Code sends zero, so `/context` can show a figure while the status line shows
-none. Inside cmux
+`<model> · <effort> · Context N%`. N is the share of the model's full context window in
+use: the input, cache-creation and cache-read tokens of `current_usage` over
+`context_window_size`, rounded, whatever the auto-compact setting (Brian, 2026-12-04).
+Claude Code's own `used_percentage` is a share of the auto-compact window, which can be
+smaller, so the script does not read it.
+
+The effort part is left out when the input does not carry it, and a missing model prints
+`Claude`. The context part is left out when `current_usage`, one of those three counts,
+or a positive `context_window_size` is missing; it does not fall back to
+`used_percentage`. A context percentage that rounds to zero is left out as well: after a
+compaction, until the next model reply, Claude Code sends `current_usage` null or all
+zeros, so `/context` can show a figure while the status line shows none. Inside cmux
 (`CMUX_WORKSPACE_ID` set) it also:
 
 - mirrors that line to one sidebar status entry per terminal, keyed `model_` plus the
@@ -41,7 +48,10 @@ that failed is not cached, so the next refresh retries it. A failing cmux does n
 what is printed.
 
 Fields read from the status JSON: `model.display_name`, `model.id`, `effort.level`,
-`context_window.used_percentage`, `session_name`.
+`context_window.current_usage.input_tokens`,
+`context_window.current_usage.cache_creation_input_tokens`,
+`context_window.current_usage.cache_read_input_tokens`,
+`context_window.context_window_size`, `session_name`.
 
 ### `cmux-clear-answered.sh`
 
@@ -158,6 +168,9 @@ live clone at `~/.local/share/agent-skills-live`.
 ## For a maintainer
 
 - Written against cmux 0.65.2 and the Claude Code status line input as of 2026-11-25.
+  The context figure follows the status line docs as read on 2026-12-04: they say
+  `used_percentage` has been a share of the auto-compact window since v2.1.336, and that
+  the full-window figure is the three input counts over `context_window_size`.
 - cmux commands used: `set-status`, `clear-status`, `workspace list --json --id-format
   both`, `workspace rename --title`, `workspace-action --action clear-name`,
   `clear-notifications --workspace --surface`.
