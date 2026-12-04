@@ -30,8 +30,9 @@ job out and removes the plist; it keeps the outbox, the data folder, the log fol
 naming each as the plist named it, and prints how to remove the keychain item when the job used
 one.
 
-Standard library only, Python 3.9 or later. Exit: 0 done · 2 bad arguments · 3 a step failed
-(it says which; nothing after it ran) · 4 the plan differs from the digest given.
+Standard library only, Python 3.9 or later. Exit: 0 done · 2 bad arguments · 3 a step failed or
+timed out, or a dry-run check could not finish (it says which, with the path or the tool; nothing
+after it ran) · 4 the plan differs from the digest given.
 """
 from __future__ import annotations
 
@@ -361,6 +362,15 @@ def parse_args(argv):
     return args
 
 
+def what_failed(e: Exception) -> str:
+    """A failed step in a line: the tool that timed out, or the error and its path. Never a token."""
+    if isinstance(e, subprocess.TimeoutExpired):
+        cmd = e.cmd if isinstance(e.cmd, (list, tuple)) else [e.cmd]
+        return "%s did not finish within %s s" % (os.path.basename(str(cmd[0])), e.timeout)
+    name = getattr(e, "filename", None)
+    return e.__class__.__name__ + (" on %s" % name if name else "")
+
+
 def main(argv=None) -> int:
     try:
         args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -375,9 +385,13 @@ def main(argv=None) -> int:
         print("usage-ledger Mac install: DRY RUN, nothing changed\n")
         print(text)
         print("Now:")
-        print("  " + token_status(args))
-        for line in waiting_status(args) + warnings(args):
-            print("  " + line)
+        try:
+            print("  " + token_status(args))
+            for line in waiting_status(args) + warnings(args):
+                print("  " + line)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print("usage-mac-install: a check could not finish: %s; no digest given" % what_failed(e))
+            return 3
         print("\nPlan digest: %s" % d)
         print("To apply, run the same command with: --apply --expect %s" % d)
         return 0
@@ -390,8 +404,8 @@ def main(argv=None) -> int:
     except Failed as e:
         print("usage-mac-install: %s" % e)
         return 3
-    except OSError as e:
-        print("usage-mac-install: a step failed: %s" % e.__class__.__name__)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("usage-mac-install: a step failed: %s" % what_failed(e))
         return 3
     return 0
 

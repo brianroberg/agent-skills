@@ -373,6 +373,36 @@ def test_uninstall_reports_the_bootout_exit_code(rig):
     assert r.returncode == 0 and "exit 1" in r.stdout
 
 
+@pytest.mark.parametrize("error,shown", [
+    (subprocess.TimeoutExpired(["/bin/launchctl", "bootstrap"], 60), "launchctl"),
+    (PermissionError(13, "Permission denied", "/synthetic/LaunchAgents/x.plist"), "/synthetic/LaunchAgents/x.plist"),
+])
+def test_a_step_that_times_out_or_cannot_write_exits_3_naming_it(rig, monkeypatch, capsys, error, shown):
+    # review I7: TimeoutExpired escaped as a traceback (exit 1), and an OSError lost its path
+    monkeypatch.setenv("HOME", str(rig.home))
+    m = _installer_module()
+    d = m.digest(m.plan(m.parse_args(rig.args())))
+
+    def fail(args):
+        raise error
+
+    monkeypatch.setattr(m, "apply", fail)
+    assert m.main(rig.args("--apply", "--expect", d)) == 3
+    assert shown in capsys.readouterr().out
+
+
+def test_a_dry_run_whose_keychain_check_times_out_exits_3(rig, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(rig.home))
+    m = _installer_module()
+
+    def hang(args):
+        raise subprocess.TimeoutExpired(["/usr/bin/security", "find-generic-password"], 60)
+
+    monkeypatch.setattr(m, "token_status", hang)
+    assert m.main(rig.args()) == 3
+    assert "security" in capsys.readouterr().out
+
+
 def test_installer_is_python_39_syntax_and_standard_library_only():
     src = SCRIPT.read_text()
     tree = ast.parse(src, feature_version=(3, 9))
