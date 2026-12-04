@@ -47,6 +47,11 @@ whole, but only these fields leave it.
   (`.<name>.tmp`), then renamed to its final name. Readers skip names that start with a
   dot, so a reader never sees a half-written file.
 - A file is not changed after it gets its final name.
+- **Each file stands alone.** The ingester takes one file at a time, checks only that `part` is
+  at most `parts`, and stores message records by message id, so a repeat is a duplicate. A run
+  that stops after writing some of its parts leaves those in the outbox, and they are sent; the
+  next run writes its records again. A missing part or a missing `counter_run` is a diagnostic,
+  never a reason to refuse a file.
 
 ## Value types
 

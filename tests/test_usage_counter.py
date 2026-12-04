@@ -757,6 +757,8 @@ def test_a_failed_write_leaves_the_state_unchanged(env, monkeypatch):
     monkeypatch.setattr(env.mod, "write_file", flaky)
     code, out, err = env.run()
     assert code == 3 and not env.state.exists()
+    (part1,) = env.files()  # review C6: the part written before the failure stays, and is sent
+    assert json.loads(part1.read_text().splitlines()[0])["part"] == 1
 
 
 def test_a_bad_machine_name_is_refused_before_anything_is_read(env):

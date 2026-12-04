@@ -71,7 +71,7 @@ python3 <skill-dir>/scripts/usage_counter.py --machine <name> --outbox <dir>
 |---|---|
 | 0 | done, or the dry run printed its counts; messages set aside are counted in `messages_set_aside=` |
 | 2 | bad arguments (a machine name outside the pattern, a missing option) |
-| 3 | refused: a record other than a message broke `FORMAT.md`, the state file could not be read or belongs to another machine name, or a file could not be written. Nothing was written to the state file |
+| 3 | refused: a record other than a message broke `FORMAT.md`, the state file could not be read or belongs to another machine name, or a file could not be written. Nothing was written to the state file; parts written before a failed write stay in the outbox and are sent, and the next run writes their records again (the ingester keeps one row per message) |
 
 Where the outbox is:
 
