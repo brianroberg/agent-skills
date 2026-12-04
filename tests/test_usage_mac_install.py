@@ -520,6 +520,17 @@ def test_an_uninstall_whose_launchctl_times_out_exits_3_naming_it(rig, monkeypat
     assert "launchctl did not finish" in capsys.readouterr().out
 
 
+def test_the_test_post_header_carries_the_counters_format_version(rig):
+    # round-2 finding R2C8: the installer's test file is the third producer of FORMAT.md headers
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("usage_counter_for_format", SCRIPTS / "usage_counter.py")
+    uc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(uc)
+    assert rig.run("--apply", "--expect", rig.digest()).returncode == 0
+    head = json.loads(rig.receiver.requests[0]["body"].decode().splitlines()[0])
+    assert head["format"] == uc.FORMAT_VERSION and head["producer"] == "usage-mac-install"
+
+
 def test_installer_is_python_39_syntax_and_standard_library_only():
     src = SCRIPT.read_text()
     tree = ast.parse(src, feature_version=(3, 9))
@@ -528,6 +539,6 @@ def test_installer_is_python_39_syntax_and_standard_library_only():
         names = ([a.name for a in node.names] if isinstance(node, ast.Import)
                  else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
         for n in names:
-            assert n.split(".")[0] in sys.stdlib_module_names or n in ("__future__", "usage_poster"), n
+            assert n.split(".")[0] in sys.stdlib_module_names or n in ("__future__", "usage_poster", "usage_counter"), n
     for bad in ("fromisoformat", "datetime.UTC", "strict="):
         assert bad not in src, bad

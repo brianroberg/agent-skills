@@ -54,6 +54,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import usage_counter as uc  # noqa: E402  FORMAT.md's version, for the test file's header
 import usage_poster as up  # noqa: E402  the token rules and the post itself, shared with the job
 
 LABEL = "local.usage-ledger.poster"
@@ -245,7 +246,7 @@ def save_token(path: str, token: str) -> bool:
 def test_post(args, token: str) -> str:
     now = time.time()
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".%03dZ" % (int(now * 1000) % 1000)
-    head = {"kind": "header", "format": 2, "producer": "usage-mac-install", "producer_version": 1,
+    head = {"kind": "header", "format": uc.FORMAT_VERSION, "producer": "usage-mac-install", "producer_version": 1,
             "machine": args.machine, "sent_utc": stamp, "run_utc": stamp, "part": 1, "parts": 1, "records": 0}
     body = (json.dumps(head, separators=(",", ":")) + "\n").encode("ascii")
     folder = tempfile.mkdtemp(prefix=".install-test-", dir=args.data_dir)
