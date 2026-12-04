@@ -172,6 +172,8 @@ def _leaf_problem(x, depth):
     if isinstance(x, dict):
         return _object_problem(x, depth + 1)
     if isinstance(x, list):
+        if depth + 1 > OBJECT_MAX_DEPTH:  # an array is a level too, as an object is
+            return "nested deeper than %d" % OBJECT_MAX_DEPTH
         if len(x) > OBJECT_MAX_ITEMS:
             return "more than %d items" % OBJECT_MAX_ITEMS
         for i, y in enumerate(x):

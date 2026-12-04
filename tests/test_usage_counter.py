@@ -653,6 +653,20 @@ def test_text_planted_where_it_does_not_belong_sets_that_message_aside(env, case
                + [p.read_text() for p in env.files()])
 
 
+@pytest.mark.parametrize("depth", [8, 5000])
+def test_an_array_nested_past_the_depth_limit_sets_the_message_aside_and_never_crashes(env, depth):
+    # round-2 finding R2C1: arrays did not count toward the object type's 6 levels, so an 8-deep
+    # array was written, and on Python 3.12+ a 1,000-deep one crashed every run (RecursionError)
+    nested = "[" * depth + "1" + "]" * depth
+    line = json.dumps(assistant("msg_deep", 1, "r-1")).replace('"input_tokens": 10', '"input_tokens": 10, "x": ' + nested, 1)
+    write(env.transcript(), [api_request("r-1", 0), line, api_request("r-2", 2), assistant("msg_ok", 3, "r-2")])
+    code, out, err = env.run()
+    assert code == 0, err
+    assert [m["message_id"] for m in env.kind("message")] == ["msg_ok"]
+    run = env.kind("counter_run")[0]
+    assert run["messages_set_aside"] + run["lines_unparseable"] == 1  # Python 3.9's json gives up at ~1,000
+
+
 def test_a_message_set_aside_is_not_tried_again(env):
     write(env.transcript(), [api_request("r-1", 0), assistant("msg_x", 1, "r-1", entrypoint=PLANTED)])
     assert env.run()[0] == 0

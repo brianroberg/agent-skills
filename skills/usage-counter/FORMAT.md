@@ -91,7 +91,7 @@ No answer outside this table deletes or rejects a file.
 | timestamp | an ISO-8601 string: `YYYY-MM-DDTHH:MM:SS`, optional fraction of 1 to 9 digits, then `Z` or `±HH:MM`; at most 40 characters |
 | machine | 1 to 64 characters: a letter or digit, then letters, digits, `_` or `-` |
 | project | 1 to 64 characters of letters, digits, `.`, `_` or `-` |
-| object | a JSON object whose keys are 1 to 64 characters of letters, digits, `_`, `.` or `-`, and whose values are null, boolean, number (finite, magnitude at most 10^15), token, or a nested object or array of the same; at most 6 levels deep (a message's `usage_raw` uses 4), 64 keys per object, 64 items per array, 16 KiB serialized |
+| object | a JSON object whose keys are 1 to 64 characters of letters, digits, `_`, `.` or `-`, and whose values are null, boolean, number (finite, magnitude at most 10^15), token, or a nested object or array of the same; at most 6 levels deep, an array counting as a level as an object does (a message's `usage_raw` uses 4), 64 keys per object, 64 items per array, 16 KiB serialized |
 
 Times are copied as the transcript wrote them; the ingester normalises them. Unknown model
 names and unknown keys inside an **object** value pass: every release brings new ones. The
