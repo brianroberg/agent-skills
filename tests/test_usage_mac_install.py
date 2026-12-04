@@ -190,6 +190,7 @@ def test_a_failed_test_post_installs_nothing(rig, script, expect):
         rig.receiver.machine = "other"
     r = rig.run("--apply", "--expect", d)
     assert r.returncode == 3 and expect in r.stdout + r.stderr
+    assert TOKEN not in r.stdout + r.stderr  # review P6
     assert not [f for f in rig.files() if "LaunchAgents" in f] and fakes.calls(rig.bin, "launchctl") == []
 
 

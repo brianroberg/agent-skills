@@ -143,7 +143,7 @@ def test_a_failed_post_keeps_the_file_and_stops_the_run(rig, status):
     rig.put(B)
     rig.receiver.script = [status]
     r = rig.run()
-    assert r.returncode == 1
+    assert r.returncode == 1 and TOKEN not in r.stdout + r.stderr  # review P6
     assert len(rig.receiver.requests) == 1 and rig.names("outbox") == [A, B] and rig.names("posted") == []
     assert [(e["file"], e["http_status"], e["outcome"]) for e in rig.sent_log()] == [(A, status, "retry")]
     assert rig.run().returncode == 0  # the next hour
@@ -174,7 +174,7 @@ def test_a_code_the_receiver_does_not_send_keeps_the_file_and_is_named_in_the_lo
 def test_an_unreachable_receiver_keeps_every_file(rig):
     rig.put(A)
     r = rig.run(url="http://127.0.0.1:9")  # the discard port: nothing listens
-    assert r.returncode == 1 and rig.names("outbox") == [A]
+    assert r.returncode == 1 and rig.names("outbox") == [A] and TOKEN not in r.stdout + r.stderr
     (e,) = rig.sent_log()
     assert (e["http_status"], e["outcome"]) == (0, "retry")
 
@@ -183,7 +183,8 @@ def test_a_201_whose_hash_does_not_match_keeps_the_file_and_stops(rig):
     rig.put(A)
     rig.put(B)
     rig.receiver.script = [(201, {"stored": f"{MACHINE}/x.jsonl", "sha256": "0" * 64, "bytes": 1})]
-    assert rig.run().returncode == 1
+    r = rig.run()
+    assert r.returncode == 1 and TOKEN not in r.stdout + r.stderr
     assert rig.names("outbox") == [A, B] and rig.sent_log()[0]["outcome"] == "mismatch"
 
 
@@ -192,7 +193,8 @@ def test_a_file_the_receiver_will_never_take_moves_to_rejected_and_the_run_goes_
     rig.put(A)
     rig.put(B)
     rig.receiver.script = [status]
-    assert rig.run().returncode == 1  # something needs a look
+    r = rig.run()
+    assert r.returncode == 1 and TOKEN not in r.stdout + r.stderr  # something needs a look
     assert rig.names("rejected") == [A] and rig.names("posted") == [B] and rig.names("outbox") == []
     assert rig.sent_log()[0]["outcome"] == "rejected"
 
