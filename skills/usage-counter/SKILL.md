@@ -85,7 +85,8 @@ Where the outbox is:
 `scripts/statusline_logger.py` is a Claude Code status line that also logs the weekly meter.
 Each run reads the status-line JSON on stdin, prints the display, then appends one `reading`
 record (FORMAT.md) to a spool. The spool rolls into a transfer file in the outbox once its
-oldest reading is an hour old or it holds 500 readings.
+oldest reading is an hour old or it holds 500 readings. While the outbox cannot be written, a
+spool that reaches 1 MiB takes no more readings until a roll succeeds.
 
 ```bash
 python3 -I <skill-dir>/scripts/statusline_logger.py --machine <name> --outbox <dir> \
@@ -96,11 +97,13 @@ python3 -I <skill-dir>/scripts/statusline_logger.py --flush --machine <name> --o
 - **The display:** `<model> · Effort: <level> · Context: <n>%`, as the assistant's status line
   printed it before, then `· Week: <n>%` (the all-models weekly figure) and
   `· Fable: <n>% (<age> ago)` from `--fable-file`, a small JSON file holding the usage reader's
-  `fable_pct` and `read_at`. A field with no value is left out. The Context figure is the tokens
-  in context (`current_usage`: input, cache creation and cache read) over `context_window_size`,
-  the model's full window. Claude Code's `used_percentage` is a share of the auto-compact window
-  and is not shown. `--log-only` prints nothing, for a
-  machine whose status line is another script.
+  `fable_pct` and `read_at`. Week and Fable are left out when absent; a missing model, Effort or
+  Context shows `--`. The Context figure is the tokens in context (`current_usage`: input, cache
+  creation and cache read) over `context_window_size`, the model's full window, with a half
+  rounded up, as the cmux status line computes it. Claude Code's `used_percentage` is a share of
+  the auto-compact window and is not shown. Context shows `--` when a count or the window size is
+  missing, or when the figure rounds to 0 (all zeros after a compaction). `--log-only` prints
+  nothing, for a machine whose status line is another script.
 - **What a reading keeps:** the paths FORMAT.md lists under "The status-line snapshot", with the
   run's time and the session id. No path, name, free text or dollar figure. A run whose input has
   no weekly figure (before the session's first response) logs nothing.
