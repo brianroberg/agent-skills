@@ -4,6 +4,10 @@
     python3 usage_mac_install.py --machine NAME --receiver URL --outbox DIR --data-dir DIR
                                  [--token-file FILE [--token-stdin]] [--scripts-dir DIR]
                                  [--python /usr/bin/python3]
+
+The job runs the scripts in ``--scripts-dir``, by default the live clone's
+(``~/.local/share/agent-skills-live/skills/usage-counter/scripts``): a clone of this repo that
+stays on main, pulled to update the job. A folder that is not a clean checkout of main is refused.
     ... the same, plus --apply --expect DIGEST
     python3 usage_mac_install.py --uninstall
 
@@ -52,6 +56,8 @@ sys.path.insert(0, HERE)
 import usage_poster as up  # noqa: E402  the token rules and the post itself, shared with the job
 
 LABEL = "local.usage-ledger.poster"
+LIVE_CLONE = os.path.join("~", ".local", "share", "agent-skills-live")  # a clone that stays on main
+DEFAULT_SCRIPTS = os.path.join(LIVE_CLONE, "skills", "usage-counter", "scripts")
 SCRIPTS = ("usage_poster.py", "usage_counter.py", "statusline_logger.py")
 INTERVAL = 3600
 BOOTSTRAP_TRIES = 3
@@ -103,7 +109,7 @@ def plan(args) -> str:
     lines = [
         "Machine:      %s" % args.machine,
         "Receiver:     %s" % args.receiver,
-        "Scripts:      %s" % args.scripts_dir,
+        "Scripts:      %s (main at %s)" % (args.scripts_dir, args.scripts_head),
         "Outbox:       %s" % args.outbox,
         "Data folder:  %s (posted/, rejected/, spool/, sent-log.jsonl, poster.lock)" % args.data_dir,
         "Log:          %s" % p["log"],
@@ -168,18 +174,28 @@ def waiting_status(args) -> list:
     return out
 
 
-def warnings(args) -> list:
-    out = []
-    if "/plugins/cache/" in args.scripts_dir.replace(os.sep, "/"):
-        out.append("WARNING: the scripts folder is in the plugin cache, whose versioned path goes away at the next "
-                   "plugin update; use a checkout that stays (the live clone)")
-    if os.path.isdir(os.path.join(args.scripts_dir, "..", "..", "..", ".git")):
-        r = subprocess.run(["git", "-C", args.scripts_dir, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True,
-                           text=True, check=False, timeout=60)
-        branch = r.stdout.strip()
-        if r.returncode == 0 and branch != "main":
-            out.append("WARNING: the scripts folder's checkout is on %s, not main" % branch)
-    return out
+def checkout_head(scripts_dir: str) -> tuple:
+    """(the head commit, None) when scripts_dir is in a git checkout on main with no change to a
+    tracked file, else (None, why). The job runs whatever is checked out there each hour, so only
+    the live clone, which stays on main, is taken; its head goes into the plan and the digest."""
+    def git(*argv):
+        return subprocess.run(["git", "-C", scripts_dir] + list(argv), capture_output=True, text=True,
+                              check=False, timeout=60)
+    try:
+        branch = git("rev-parse", "--abbrev-ref", "HEAD")
+        if branch.returncode != 0:
+            return None, "it is not in a git checkout"
+        if branch.stdout.strip() != "main":
+            return None, "its checkout is on %s, not main" % (branch.stdout.strip() or "no branch")
+        changed = git("status", "--porcelain", "--untracked-files=no")
+        if changed.returncode != 0 or changed.stdout.strip():
+            return None, "its checkout has changes to tracked files"
+        head = git("rev-parse", "--short=12", "HEAD")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, "git could not check it (%s)" % e.__class__.__name__
+    if head.returncode != 0 or not head.stdout.strip():
+        return None, "git could not read its head"
+    return head.stdout.strip(), None
 
 
 # ---------------------------------------------------------------- apply
@@ -326,7 +342,7 @@ def parse_args(argv):
     ap.add_argument("--data-dir")
     ap.add_argument("--token-file")
     ap.add_argument("--token-stdin", action="store_true")
-    ap.add_argument("--scripts-dir", default=HERE)
+    ap.add_argument("--scripts-dir", default=DEFAULT_SCRIPTS)
     ap.add_argument("--python", default="/usr/bin/python3")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--expect")
@@ -359,6 +375,12 @@ def parse_args(argv):
     missing = [s for s in SCRIPTS if not os.path.isfile(os.path.join(args.scripts_dir, s))]
     if missing and not args.uninstall:
         ap.error("the scripts folder %s lacks %s" % (args.scripts_dir, ", ".join(missing)))
+    args.scripts_head = None
+    if not args.uninstall:
+        args.scripts_head, why = checkout_head(args.scripts_dir)
+        if why:
+            ap.error("the scripts folder %s must be a clean checkout of main (the live clone, %s): %s"
+                     % (args.scripts_dir, LIVE_CLONE, why))
     return args
 
 
@@ -387,7 +409,7 @@ def main(argv=None) -> int:
         print("Now:")
         try:
             print("  " + token_status(args))
-            for line in waiting_status(args) + warnings(args):
+            for line in waiting_status(args):
                 print("  " + line)
         except (OSError, subprocess.TimeoutExpired) as e:
             print("usage-mac-install: a check could not finish: %s; no digest given" % what_failed(e))

@@ -25,12 +25,35 @@ SCRIPT = SCRIPTS / "usage_mac_install.py"
 TOKEN = "synthetic-install-token-" + "d" * 30
 MACHINE = "test-mac"
 LABEL = "local.usage-ledger.poster"
+LIVE = ".local/share/agent-skills-live"
+GIT_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+           "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid"}
+
+
+def git(root, *argv):
+    return subprocess.run(["git", "-C", str(root), *argv], check=True, capture_output=True, text=True,
+                          env=GIT_ENV).stdout.strip()
+
+
+def make_clone(root):
+    """A synthetic clone of this repo on main holding the three scripts, as the live clone is."""
+    scripts = root / "skills" / "usage-counter" / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("usage_poster.py", "usage_counter.py", "statusline_logger.py"):
+        (scripts / name).write_bytes((SCRIPTS / name).read_bytes())
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "synthetic live clone")
+    return scripts
 
 
 class Rig:
     def __init__(self, tmp_path):
         self.home = tmp_path / "home"
         self.home.mkdir()
+        self.live = self.home / LIVE
+        self.scripts = make_clone(self.live)  # the installer's default --scripts-dir (review I8)
         self.bin = tmp_path / "bin"
         self.bin.mkdir()
         self.data = self.home / ".local" / "share" / "usage-ledger"
@@ -56,7 +79,9 @@ class Rig:
         return re.search(r"Plan digest: ([0-9a-f]{12})", r.stdout).group(1)
 
     def files(self):
-        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.is_file())
+        """Every file under HOME, the synthetic live clone left out."""
+        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*")
+                      if p.is_file() and not str(p.relative_to(self.home)).startswith(LIVE))
 
 
 @pytest.fixture
@@ -91,7 +116,7 @@ def test_the_plist_runs_the_poster_hourly_with_absolute_paths_and_no_token(rig):
     job = plistlib.loads(xml.encode())
     assert job["Label"] == LABEL and job["StartInterval"] == 3600 and job["RunAtLoad"] is True
     assert job["ProgramArguments"] == [
-        "/usr/bin/python3", "-I", str(SCRIPTS / "usage_poster.py"), "--machine", MACHINE, "--receiver",
+        "/usr/bin/python3", "-I", str(rig.scripts / "usage_poster.py"), "--machine", MACHINE, "--receiver",
         rig.receiver.url, "--outbox", str(rig.outbox), "--data-dir", str(rig.data)]
     paths = [a for a in job["ProgramArguments"] if "/" in a and not a.startswith("http")]
     assert paths and all(os.path.isabs(a) for a in paths)
@@ -127,13 +152,47 @@ def test_files_already_waiting_are_counted_and_another_machines_are_flagged(rig)
     assert "WARNING: 1 waiting file(s) name another machine (other-name)" in out
 
 
-def test_a_scripts_folder_in_the_plugin_cache_is_warned_about(rig, tmp_path):
-    cache = tmp_path / ".claude" / "plugins" / "cache" / "agent-skills" / "0.3.7" / "scripts"
-    cache.mkdir(parents=True)
-    for n in ("usage_poster.py", "usage_counter.py", "statusline_logger.py"):
-        (cache / n).write_text("")
-    out = rig.run("--scripts-dir", str(cache)).stdout
-    assert "WARNING" in out and "plugin cache" in out
+def test_the_job_runs_the_live_clone_and_the_dry_run_names_its_head(rig):
+    # review I8, as the assistant answered for Brian on 2026-12-04: the live clone, on main
+    head = git(rig.live, "rev-parse", "--short=12", "HEAD")
+    out = rig.run().stdout
+    assert f"Scripts:      {rig.scripts} (main at {head})" in out
+
+
+def _not_clean(rig, tmp_path, state):
+    if state == "on another branch":
+        git(rig.live, "checkout", "-q", "-b", "feature")
+        return rig.scripts
+    if state == "with a changed tracked file":
+        (rig.scripts / "usage_poster.py").write_text("# changed\n")
+        return rig.scripts
+    if state == "in the plugin cache, no checkout":
+        cache = tmp_path / ".claude" / "plugins" / "cache" / "agent-skills" / "0.3.7" / "scripts"
+        cache.mkdir(parents=True)
+        for n in ("usage_poster.py", "usage_counter.py", "statusline_logger.py"):
+            (cache / n).write_text("")
+        return cache
+
+
+@pytest.mark.parametrize("state", ["on another branch", "with a changed tracked file", "in the plugin cache, no checkout"])
+def test_a_scripts_folder_that_is_not_a_clean_checkout_of_main_is_refused(rig, tmp_path, state):
+    scripts = _not_clean(rig, tmp_path, state)
+    r = rig.run("--scripts-dir", str(scripts))
+    assert r.returncode == 2 and "clean checkout of main" in r.stderr and rig.files() == []
+
+
+def test_an_untracked_file_in_the_live_clone_is_not_a_change(rig):
+    (rig.scripts / "__pycache__").mkdir()
+    (rig.scripts / "__pycache__" / "x.pyc").write_bytes(b"")
+    assert rig.run().returncode == 0
+
+
+def test_a_pull_between_the_dry_run_and_apply_changes_the_digest(rig):
+    d = rig.digest()
+    (rig.live / "README.md").write_text("a newer main\n")
+    git(rig.live, "add", "-A")
+    git(rig.live, "commit", "-q", "-m", "newer")
+    assert rig.run("--apply", "--expect", d).returncode == 4 and not rig.plist.exists()
 
 
 def test_a_scripts_folder_without_the_scripts_is_refused(rig, tmp_path):
@@ -168,11 +227,7 @@ def test_apply_with_another_digest_changes_nothing(rig):
 def _changed(rig, tmp_path, what):
     """(the dry run's extra arguments, apply's) differing in one argument the job depends on."""
     if what == "--scripts-dir":
-        other = tmp_path / "other-scripts"
-        other.mkdir()
-        for name in ("usage_poster.py", "usage_counter.py", "statusline_logger.py"):
-            (other / name).write_bytes((SCRIPTS / name).read_bytes())
-        return [], ["--scripts-dir", str(other)]
+        return [], ["--scripts-dir", str(make_clone(tmp_path / "other-clone"))]
     if what == "--token-file":
         return [], ["--token-file", str(rig.home / "token")]
     return [], [what, {"--receiver": rig.receiver.url + "/other", "--outbox": str(rig.data / "elsewhere"),

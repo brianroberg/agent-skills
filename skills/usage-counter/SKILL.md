@@ -153,8 +153,16 @@ The token is the one the receiver issued for this machine, kept as the keychain 
 `security` then asks for the token, so it is on no command line. It reaches curl on stdin, never on a command line, and is never printed
 (`test_the_token_goes_to_curl_on_stdin_never_on_its_command_line_or_in_any_output`).
 
-The install is a dry run first; it prints the plist, the paths, the token's place, the curl
-shape and every command, then a plan digest. The same command with
+The job runs the scripts in the **live clone**, `~/.local/share/agent-skills-live`: a clone of
+this repo that stays on `main` and is not used for work, as for the cmux scripts
+(`cmux/README.md`, Installing). The installer's `--scripts-dir` defaults to its
+`skills/usage-counter/scripts`, and a folder that is not a clean checkout of `main` (another
+branch, or a change to a tracked file) is refused with exit 2. To update the job, pull the live
+clone; the next hourly run uses the new scripts.
+
+The install is a dry run first; it prints the plist, the paths, the scripts' folder and its
+head commit, the token's place, the curl shape and every command, then a plan digest, which a
+pull of the live clone changes. The same command with
 `--apply --expect <digest>` posts a test file, requires a 201 stored under this machine's name,
 writes the plist and loads the job. `--uninstall` (it needs no other argument) removes the job
 and keeps the outbox, the data folder, the log folder and the token, naming each as the job used
