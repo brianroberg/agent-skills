@@ -1,4 +1,4 @@
-# Usage transfer format, version 1
+# Usage transfer format, version 2
 
 The contract between the producers that read usage on a machine (the usage counter and the
 status-line logger, here) and the ledger's ingester in the assistant workspace
@@ -10,11 +10,19 @@ this file and the code cannot drift apart silently.
 ## The allow-list rule
 
 A record carries exactly the fields listed for its kind, no more. A producer builds every
-record of a run, checks every record against these tables, and writes nothing (no file, no
-state change) when any record fails. The usage counter exits 3 in that case. A violation is
-reported by record number, kind, field path, value type and length, without the value. The
-check is the guard that keeps conversation text out of the files: a transcript is read whole,
-but only these fields leave it.
+record of a run and checks every record against these tables before it writes anything.
+
+- A `message` record that fails is **set aside**: it is not written, the run goes on, and the
+  counter notes the message id (or the id's SHA-256 when the id itself fails), the field paths
+  and reasons, and the time in a local set-aside file beside its state file, never a value. It
+  counts the message in `counter_run`'s `messages_set_aside` and does not try it again under
+  the same `counter_version`.
+- Any other record that fails refuses the run: nothing is written (no file, no state change)
+  and the usage counter exits 3.
+
+A violation is reported by record kind, field path, value type and length, without the value.
+The check is the guard that keeps conversation text out of the files: a transcript is read
+whole, but only these fields leave it.
 
 ## The file
 
@@ -66,7 +74,7 @@ is told by `type` and `model` strings inside `usage.iterations`.
 | field | type | null | notes |
 |---|---|---|---|
 | kind | token | no | `header` |
-| format | integer | no | `1` |
+| format | integer | no | `2` (see Versions) |
 | producer | token | no | `usage-counter`, `statusline-logger`, or `usage-mac-install` (the Mac installer's test file: a header and no records) |
 | producer_version | integer | no | 1 or more |
 | machine | machine | no | the sender's name for itself; the ingester refuses a file whose header names another machine than its inbox folder |
@@ -141,6 +149,7 @@ the run read.
 | lines_unparseable | integer | no | complete lines that were not a JSON object |
 | messages_emitted | integer | no | `message` records in this run, all parts |
 | messages_pending | integer | no | messages seen but not yet settled, left for a later run |
+| messages_set_aside | integer | no | messages that failed the check in this run and were set aside, not written (The allow-list rule); added in version 2, so a version 1 file has no such field |
 | unanswered_emitted | integer | no | `unanswered_request` records in this run |
 | newest_transcript_ts | timestamp | yes | the newest `timestamp` on any line read |
 | auth_mode | token | yes | `subscription` or `api_key` when the caller states it (`--auth-mode`); null otherwise |
@@ -248,3 +257,13 @@ later request is not a signal here). A request answered after that would show as
   message.
 - A lost state file means the next run writes everything again; the ingester finds the
   rows already stored, compares them, and records any difference.
+
+## Versions
+
+The version is this file's title and every header's `format`. It goes up by one with each
+change to what a producer may write; the ingester takes every version it knows.
+
+- **2** (2026-12-04): `counter_run` gains `messages_set_aside`; a message that fails the check
+  is set aside instead of refusing the run; in a message's `usage_raw`, a string value that is
+  not a token is dropped with its key instead of failing the record.
+- **1** (2026-12-03): the first version.

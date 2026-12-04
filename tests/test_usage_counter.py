@@ -152,6 +152,13 @@ class Env:
     def kind(self, k):
         return [r for r in self.records() if r["kind"] == k]
 
+    @property
+    def set_aside(self):
+        return self.state.parent / "s.set-aside.jsonl"
+
+    def set_aside_lines(self):
+        return [json.loads(x) for x in self.set_aside.read_text().splitlines()] if self.set_aside.exists() else []
+
 
 @pytest.fixture
 def env(mod, tmp_path, monkeypatch, capsys):
@@ -161,8 +168,9 @@ def env(mod, tmp_path, monkeypatch, capsys):
 def assert_no_content(env, *texts):
     """No content marker in the outbox, the state file or what the run printed."""
     blobs = list(texts) + [p.read_text(encoding="utf-8") for p in env.files()]
-    if env.state.exists():
-        blobs.append(env.state.read_text(encoding="utf-8"))
+    for local in (env.state, env.set_aside):
+        if local.exists():
+            blobs.append(local.read_text(encoding="utf-8"))
     for b in blobs:
         assert MARK not in b
 
@@ -230,7 +238,7 @@ def test_a_settled_message_becomes_one_record_between_a_header_and_a_counter_run
     rows = env.records()
     assert [r["kind"] for r in rows] == ["header", "message", "counter_run"]
     header, msg, run = rows
-    assert header["format"] == 1 and header["producer"] == "usage-counter"
+    assert header["format"] == 2 and header["producer"] == "usage-counter"
     assert header["machine"] == "test-machine" and header["records"] == 2
     assert header["part"] == 1 and header["parts"] == 1
     assert msg["message_id"] == "msg_0001"
@@ -245,7 +253,7 @@ def test_a_settled_message_becomes_one_record_between_a_header_and_a_counter_run
     assert msg["counter_version"] == run["counter_version"] == env.mod.COUNTER_VERSION
     assert run["machine"] == "test-machine" and run["files_scanned"] == 1
     assert run["messages_emitted"] == 1 and run["unanswered_emitted"] == 0
-    assert run["messages_pending"] == 0 and run["auth_mode"] is None
+    assert run["messages_pending"] == 0 and run["auth_mode"] is None and run["messages_set_aside"] == 0
     assert run["newest_transcript_ts"] == ts(0.6)
     assert_no_content(env, out, err)
 
@@ -546,29 +554,46 @@ def test_a_usage_string_that_is_not_a_token_drops_its_key_not_the_message(env, c
 
 
 @pytest.mark.parametrize("case", list(planted_cases()))
-def test_text_planted_where_it_does_not_belong_refuses_the_whole_run(env, case):
+def test_text_planted_where_it_does_not_belong_sets_that_message_aside(env, case):
+    # review C2, as answered for the ingester's owner on 2026-12-04: a message that fails the check
+    # is set aside (its id, reason and time in a local file, never a value) and the run completes
     write(env.transcript(), [api_request("r-0", 0), assistant("msg_good", 0.5, "r-0"),
                              api_request("r-1", 0.8), planted_cases()[case](), api_request("r-2", 2)])
     code, out, err = env.run()
-    assert code == 3
-    assert env.files() == [] and not env.state.exists()
-    assert "PLANTED" not in out + err
-    assert "message" in err  # the record kind is named, the value is not
+    assert code == 0, err
+    assert [m["message_id"] for m in env.kind("message")] == ["msg_good"]
+    assert env.kind("counter_run")[0]["messages_set_aside"] == 1
+    (aside,) = env.set_aside_lines()
+    assert aside["message_id"] == "msg_x" or (aside["message_id"] is None and len(aside["message_id_sha256"]) == 64)
+    assert aside["reason"] and aside["ts"]
+    assert "message" in err and "PLANTED" not in out + err  # the record kind is named, the value is not
+    assert_no_content(env, out, err)
+    assert all("PLANTED" not in b for b in [env.set_aside.read_text(), env.state.read_text()]
+               + [p.read_text() for p in env.files()])
 
 
-def test_a_non_finite_number_in_usage_is_refused(env):
+def test_a_message_set_aside_is_not_tried_again(env):
+    write(env.transcript(), [api_request("r-1", 0), assistant("msg_x", 1, "r-1", entrypoint=PLANTED)])
+    assert env.run()[0] == 0
+    env.now += dt.timedelta(minutes=1)  # file names carry the clock, so the second run's file sorts last
+    code, out, err = env.run()
+    assert code == 0 and env.kind("counter_run")[-1]["messages_set_aside"] == 0
+    assert len(env.set_aside_lines()) == 1
+
+
+def test_a_non_finite_number_in_usage_sets_the_message_aside(env):
     line = json.dumps(assistant("msg_nan", 1, "r-1")).replace('"input_tokens": 10', '"input_tokens": NaN', 1)
     write(env.transcript(), [api_request("r-1", 0), line])
     code, out, err = env.run()
-    assert code == 3 and env.files() == []
-    assert "usage_raw.input_tokens" in err
+    assert code == 0 and env.kind("message") == []
+    assert "usage_raw.input_tokens" in err and env.set_aside_lines()[0]["message_id"] == "msg_nan"
 
 
 def test_the_dry_run_runs_the_full_check_and_writes_nothing(env):
     write(env.transcript(), [api_request("r-1", 0), assistant("msg_x", 1, "r-1", entrypoint=PLANTED)])
     code, out, err = env.run("--dry-run")
-    assert code == 3 and env.files() == [] and not env.state.exists()
-    assert "PLANTED" not in out + err
+    assert code == 0 and env.files() == [] and not env.state.exists() and not env.set_aside.exists()
+    assert "messages_set_aside=1" in out and "PLANTED" not in out + err
 
 
 def test_a_clean_dry_run_prints_counts_only_and_writes_nothing(env):

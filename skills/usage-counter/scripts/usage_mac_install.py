@@ -201,7 +201,7 @@ def save_token_from_stdin(path: str) -> None:
 def test_post(args, token: str) -> str:
     now = time.time()
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".%03dZ" % (int(now * 1000) % 1000)
-    head = {"kind": "header", "format": 1, "producer": "usage-mac-install", "producer_version": 1,
+    head = {"kind": "header", "format": 2, "producer": "usage-mac-install", "producer_version": 1,
             "machine": args.machine, "sent_utc": stamp, "run_utc": stamp, "part": 1, "parts": 1, "records": 0}
     body = (json.dumps(head, separators=(",", ":")) + "\n").encode("ascii")
     folder = tempfile.mkdtemp(prefix=".install-test-", dir=args.data_dir)

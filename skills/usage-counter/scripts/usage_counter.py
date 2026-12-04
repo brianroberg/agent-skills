@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import hashlib
 import calendar
 import json
 import os
@@ -29,7 +30,7 @@ import sys
 import time
 
 COUNTER_VERSION = 1
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 PRODUCER = "usage-counter"
 SETTLE_SECONDS = 1800
 MAX_RECORDS = 2000
@@ -70,7 +71,7 @@ ALLOWED = {
         "machine": ("machine", False), "run_utc": ("timestamp", False),
         "files_scanned": ("integer", False), "lines_unparseable": ("integer", False),
         "messages_emitted": ("integer", False), "messages_pending": ("integer", False),
-        "unanswered_emitted": ("integer", False), "newest_transcript_ts": ("timestamp", True),
+        "messages_set_aside": ("integer", False), "unanswered_emitted": ("integer", False), "newest_transcript_ts": ("timestamp", True),
         "auth_mode": ("token", True), "settle_seconds": ("integer", False),
     },
     "reading": {
@@ -344,6 +345,30 @@ def message_record(scan, m):
     }
 
 
+def id_key(mid):
+    """How the state file names a message id: the id itself when it is of FORMAT.md's id type, else
+    ``sha256:`` and its digest, so an id that holds text is never written anywhere."""
+    if _is_text(mid, 128):
+        return mid
+    return "sha256:" + hashlib.sha256(mid.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def set_aside(messages, run_ms):
+    """(the message records that pass the check, set-aside entries for those that do not). An entry
+    holds the id (or its digest), the field paths and reasons, and the time; never a value."""
+    kept, aside = [], []
+    for rec in messages:
+        problems = check_record(rec)
+        if not problems:
+            kept.append(rec)
+            continue
+        key = id_key(rec["message_id"])
+        aside.append({"ts": iso_ms(run_ms), "message_id": None if key.startswith("sha256:") else key,
+                      "message_id_sha256": key[7:] if key.startswith("sha256:") else None,
+                      "reason": "; ".join("%s: %s" % pr for pr in problems)[:1000]})
+    return kept, aside
+
+
 def select(scans, emitted_messages, now, settle_ms):
     """The message records to write, and how many messages are not settled yet.
 
@@ -354,7 +379,7 @@ def select(scans, emitted_messages, now, settle_ms):
     unsettled = set()
     for scan in scans:
         for mid, m in scan.messages.items():
-            if mid in emitted_messages:
+            if id_key(mid) in emitted_messages:
                 continue
             if not settled(scan, m, now, settle_ms):
                 unsettled.add(mid)
@@ -396,11 +421,12 @@ def select_unanswered(scans, emitted_requests, now, settle_ms):
 
 
 def run_record(machine, run_ms, files_scanned, unparseable, n_messages, pending, n_unanswered,
-               newest_ts, auth_mode, settle_seconds):
+               newest_ts, auth_mode, settle_seconds, n_set_aside=0):
     return {
         "kind": "counter_run", "counter_version": COUNTER_VERSION, "machine": machine,
         "run_utc": iso_ms(run_ms), "files_scanned": files_scanned, "lines_unparseable": unparseable,
-        "messages_emitted": n_messages, "messages_pending": pending, "unanswered_emitted": n_unanswered,
+        "messages_emitted": n_messages, "messages_pending": pending, "messages_set_aside": n_set_aside,
+        "unanswered_emitted": n_unanswered,
         "newest_transcript_ts": newest_ts, "auth_mode": auth_mode, "settle_seconds": settle_seconds,
     }
 
@@ -498,6 +524,22 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
+def set_aside_path(state_path):
+    """The set-aside list sits beside the state file, outside the outbox (in the assistant's
+    container the outbox is the ingester's own inbox folder)."""
+    base = state_path[:-5] if state_path.endswith(".json") else state_path
+    return base + ".set-aside.jsonl"
+
+
+def append_set_aside(path, entries):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="ascii") as fh:
+        for e in entries:
+            fh.write(dumps(e) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
 def write_file(outbox, body):
     """Write one transfer file: a dot-named temporary, then a rename to a name not in use."""
     while True:
@@ -547,26 +589,34 @@ def main(argv=None) -> int:
     done = state["emitted"].setdefault(str(COUNTER_VERSION), {"messages": [], "unanswered": []})
     emitted_messages = set(done["messages"])
     emitted_requests = set(done["unanswered"])
+    aside_before = set(done.get("set_aside", []))
 
     scans, unparseable = scan_tree(projects) if os.path.isdir(projects) else ([], 0)
     settle_ms = args.settle_seconds * 1000
-    messages, pending = select(scans, emitted_messages, run_ms, settle_ms)
+    messages, pending = select(scans, emitted_messages | aside_before, run_ms, settle_ms)
+    messages, aside = set_aside(messages, run_ms)
     unanswered = select_unanswered(scans, emitted_requests, run_ms, settle_ms)
     newest = max((s for s in scans if s.newest_ms is not None), key=lambda s: s.newest_ms, default=None)
     run = run_record(args.machine, run_ms, len(scans), unparseable, len(messages), pending, len(unanswered),
-                     newest.newest_ts if newest else None, args.auth_mode, args.settle_seconds)
+                     newest.newest_ts if newest else None, args.auth_mode, args.settle_seconds, len(aside))
     records = messages + unanswered + [run]
 
-    violations = check_all(records)
+    violations = check_all(unanswered + [run])
     if violations:
         print("usage-counter: refused, nothing written: %d record field(s) break FORMAT.md" % len(violations),
               file=sys.stderr)
         for line in violations[:50]:
             print("  " + line, file=sys.stderr)
         return 3
+    aside_path = set_aside_path(state_path)
+    if aside:
+        print("usage-counter: %d message(s) break FORMAT.md and are set aside, not written (%s):"
+              % (len(aside), aside_path), file=sys.stderr)
+        for entry in aside[:50]:
+            print("  message: %s" % entry["reason"], file=sys.stderr)
 
-    counts = "files_scanned=%d lines_unparseable=%d messages_new=%d messages_pending=%d unanswered_new=%d" % (
-        len(scans), unparseable, len(messages), pending, len(unanswered))
+    counts = ("files_scanned=%d lines_unparseable=%d messages_new=%d messages_pending=%d messages_set_aside=%d "
+              "unanswered_new=%d" % (len(scans), unparseable, len(messages), pending, len(aside), len(unanswered)))
     if args.dry_run:
         print("usage-counter (dry run, nothing written): " + counts)
         return 0
@@ -578,8 +628,12 @@ def main(argv=None) -> int:
         for k, chunk in enumerate(parts, 1):
             header = dumps(header_record(args.machine, now_ms(), run_ms, k, len(parts), len(chunk)))
             names.append(write_file(args.outbox, header + "\n" + "".join(x + "\n" for x in chunk)))
+        if aside:
+            append_set_aside(aside_path, aside)
         done["messages"] = sorted(emitted_messages | {r["message_id"] for r in messages})
         done["unanswered"] = sorted(emitted_requests | {r["request_id"] for r in unanswered})
+        done["set_aside"] = sorted(aside_before | {e["message_id"] or "sha256:" + e["message_id_sha256"]
+                                                   for e in aside})
         save_state(state_path, state)
     except OSError as e:
         print("usage-counter: could not write: %s" % e.__class__.__name__, file=sys.stderr)

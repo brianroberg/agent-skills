@@ -406,7 +406,7 @@ def test_the_spool_rolls_into_one_transfer_file_once_its_oldest_reading_is_an_ho
     rows = [json.loads(x) for x in f.read_text().splitlines()]
     head, recs = rows[0], rows[1:]
     assert head["kind"] == "header" and head["producer"] == "statusline-logger" and head["records"] == 5
-    assert head["machine"] == "test-machine" and head["format"] == 1 and (head["part"], head["parts"]) == (1, 1)
+    assert head["machine"] == "test-machine" and head["format"] == 2 and (head["part"], head["parts"]) == (1, 1)
     assert [r["ts"] for r in recs][-1] == "2026-12-03T15:23:05.123Z"
     assert rig.spooled() == []
     assert f.name.endswith(".jsonl") and len(f.name.split("-")[-1]) == len("0123abcd.jsonl")  # 8 hex digits
