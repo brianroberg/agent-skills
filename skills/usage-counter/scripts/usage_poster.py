@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -40,6 +41,7 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYCHAIN_SERVICE = "usage-receiver"
@@ -77,6 +79,31 @@ def outcome(status: int, answer, sha: str) -> str:
 def waiting(names) -> list:
     """The outbox names to post, in order: transfer-file names only, never a dot-name."""
     return sorted(n for n in names if NAME_RE.match(n))
+
+
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def receiver_problem(url: str) -> str | None:
+    """None if the token may be sent to url: https anywhere; plain http only to loopback, a tailnet
+    name (``*.ts.net``) or a tailnet address (100.64.0.0/10), where WireGuard or the host carries it."""
+    if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):
+        return "--receiver must be an http:// or https:// URL"
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https":
+        return None
+    host = (parts.hostname or "").lower()
+    if not parts.username and parts.password is None:
+        if host == "localhost" or host.endswith(".ts.net"):
+            return None
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and (ip.is_loopback or ip in TAILNET):
+            return None
+    return ("--receiver must be https:// unless its host is loopback, a tailnet name (*.ts.net) or an address "
+            "in 100.64.0.0/10: plain http would carry the token in clear")
 
 
 def token_problem(token) -> str | None:
@@ -237,8 +264,9 @@ def parse_args(argv):
     args = p.parse_args(argv)
     if not MACHINE_RE.match(args.machine):
         p.error("--machine must be 1 to 31 letters, digits, '_' or '-', starting with a letter or digit")
-    if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", args.receiver):
-        p.error("--receiver must be an http:// or https:// URL")
+    why = receiver_problem(args.receiver)
+    if why:
+        p.error(why)
     if args.keep_days < 1:
         p.error("--keep-days must be 1 or more")
     return args

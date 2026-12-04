@@ -342,6 +342,26 @@ def test_a_run_that_finds_the_lock_held_does_nothing(rig):
 # ── arguments ──
 
 
+# review P4, the rule the receiver's owner gave on 2026-12-04: the token goes in clear only where
+# WireGuard (the tailnet) or loopback carries it
+HTTP_OK = ["http://127.0.0.1:8080", "http://localhost:9", "http://[::1]:9", "http://docker-3.tail1234.ts.net:8000",
+           "http://100.64.0.1:8000", "http://100.127.255.254/", "https://example.com/ledger"]
+HTTP_REFUSED = ["http://example.com", "http://192.168.1.10:8000", "http://100.128.0.1", "http://100.63.255.255",
+                "http://10.0.0.1", "http://evil-ts.net", "http://ts.net.example.com", "http://u@example.com"]
+
+
+@pytest.mark.parametrize("url", HTTP_OK)
+def test_plain_http_is_taken_to_loopback_and_the_tailnet_and_https_anywhere(url):
+    assert _poster_module().receiver_problem(url) is None
+
+
+@pytest.mark.parametrize("url", HTTP_REFUSED)
+def test_plain_http_anywhere_else_is_refused(rig, url):
+    rig.put(A)
+    r = rig.run(url=url)
+    assert r.returncode == 2 and "https://" in r.stderr and rig.receiver.requests == []
+
+
 @pytest.mark.parametrize("bad", [["--machine", "bad name"], ["--receiver", "ftp://x"], ["--keep-days", "0"]])
 def test_bad_arguments_exit_2(rig, bad):
     r = subprocess.run([sys.executable, "-I", str(SCRIPT), *rig.args(), *bad], capture_output=True, text=True,

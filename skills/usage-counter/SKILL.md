@@ -155,7 +155,10 @@ The install is a dry run first; it prints the plist, the paths, the token's plac
 shape and every command, then a plan digest. The same command with
 `--apply --expect <digest>` posts a test file, requires a 201 stored under this machine's name,
 writes the plist and loads the job. `--uninstall` removes the job and keeps the data. The
-receiver's URL is a parameter of both scripts.
+receiver's URL is a parameter of both scripts. It must be `https://`, unless its host is
+loopback, a tailnet name (`*.ts.net`) or a tailnet address (100.64.0.0/10), where plain
+`http://` is taken because the tailnet or the host carries the token; both scripts refuse
+anything else with exit 2.
 
 What only the Mac can test (the suite uses fakes for each): that `/usr/bin/python3` runs under
 launchd; that `security find-generic-password -w` reads the item from a LaunchAgent without a

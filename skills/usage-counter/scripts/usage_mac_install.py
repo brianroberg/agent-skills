@@ -38,7 +38,6 @@ import hashlib
 import json
 import os
 import plistlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -307,8 +306,9 @@ def parse_args(argv):
             setattr(args, name, os.path.normpath(v))
     if not up.MACHINE_RE.match(args.machine):
         ap.error("--machine must be 1 to 31 letters, digits, '_' or '-', starting with a letter or digit")
-    if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", args.receiver):
-        ap.error("--receiver must be an http:// or https:// URL")
+    why = up.receiver_problem(args.receiver)
+    if why:
+        ap.error(why)
     if args.apply and args.uninstall:
         ap.error("--apply and --uninstall do not go together")
     if args.apply and not args.expect:

@@ -146,6 +146,14 @@ def test_bad_arguments_exit_2_and_change_nothing(rig, bad):
 # ── apply ──
 
 
+def test_the_dry_run_refuses_plain_http_off_the_tailnet_and_takes_https(rig):
+    # review P4: http only to loopback, *.ts.net or 100.64.0.0/10
+    r = rig.run(url="http://192.168.1.10:8000")
+    assert r.returncode == 2 and "https://" in r.stderr and rig.files() == []
+    assert rig.run(url="https://receiver.example.com").returncode == 0
+    assert rig.run(url="http://100.100.1.2:8000").returncode == 0
+
+
 def test_apply_with_another_digest_changes_nothing(rig):
     r = rig.run("--apply", "--expect", "000000000000")
     assert r.returncode == 4 and "dry run again" in r.stdout + r.stderr
