@@ -14,13 +14,14 @@ part of that check.
 A record carries exactly the fields listed for its kind, no more. A producer builds every
 record of a run and checks every record against these tables before it writes anything.
 
-- A `message` record that fails is **set aside**: it is not written, the run goes on, and the
-  counter notes the message id (or the id's SHA-256 when the id itself fails), the field paths
-  and reasons, and the time in a local set-aside file beside its state file, never a value. It
-  counts the message in `counter_run`'s `messages_set_aside` and does not try it again under
-  the same `counter_version`.
-- Any other record that fails refuses the run: nothing is written (no file, no state change)
-  and the usage counter exits 3.
+- A `message` or `unanswered_request` record that fails is **set aside**: it is not written,
+  the run goes on, and the counter notes its id (`message_id` or `request_id`, or the id's
+  SHA-256 when the id itself fails), the field paths and reasons, and the time in a local
+  set-aside file beside its state file, never a value. A failing value is not written as null
+  instead. The counter counts it in `counter_run`'s `messages_set_aside` or
+  `unanswered_set_aside` and does not try it again under the same `counter_version`.
+- A `counter_run` record that fails refuses the run: nothing is written (no file, no state
+  change) and the usage counter exits 3.
 
 A violation is reported by record kind, field path, value type and length, without the value.
 The check is the guard that keeps conversation text out of the files: a transcript is read
@@ -182,6 +183,7 @@ the run read.
 | messages_emitted | integer | no | `message` records in this run, all parts |
 | messages_pending | integer | no | messages seen but not yet settled, left for a later run |
 | messages_set_aside | integer | no | messages that failed the check in this run and were set aside, not written (The allow-list rule); added in version 2, so a version 1 file has no such field |
+| unanswered_set_aside | integer | no | unanswered requests that failed the check in this run and were set aside, not written; added in version 2, as above |
 | unanswered_emitted | integer | no | `unanswered_request` records in this run |
 | newest_transcript_ts | timestamp | yes | the newest `timestamp` on any line read |
 | auth_mode | token | yes | `subscription` or `api_key` when the caller states it (`--auth-mode`); null otherwise |
@@ -298,7 +300,7 @@ later request is not a signal here). A request answered after that would show as
 The version is this file's title and every header's `format`. It goes up by one with each
 change to what a producer may write; the ingester takes every version it knows.
 
-- **2** (2026-12-04): `counter_run` gains `messages_set_aside`; a message that fails the check
-  is set aside instead of refusing the run; in a message's `usage_raw`, a string value that is
+- **2** (2026-12-04): `counter_run` gains `messages_set_aside` and `unanswered_set_aside`; a
+  message or unanswered request that fails the check is set aside instead of refusing the run; in a message's `usage_raw`, a string value that is
   not a token is dropped with its key instead of failing the record.
 - **1** (2026-12-03): the first version.

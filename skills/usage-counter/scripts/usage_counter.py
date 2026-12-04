@@ -71,7 +71,8 @@ ALLOWED = {
         "machine": ("machine", False), "run_utc": ("timestamp", False),
         "files_scanned": ("integer", False), "lines_unparseable": ("integer", False),
         "messages_emitted": ("integer", False), "messages_pending": ("integer", False),
-        "messages_set_aside": ("integer", False), "unanswered_emitted": ("integer", False), "newest_transcript_ts": ("timestamp", True),
+        "messages_set_aside": ("integer", False), "unanswered_set_aside": ("integer", False),
+        "unanswered_emitted": ("integer", False), "newest_transcript_ts": ("timestamp", True),
         "auth_mode": ("token", True), "settle_seconds": ("integer", False),
     },
     "reading": {
@@ -353,20 +354,25 @@ def id_key(mid):
     return "sha256:" + hashlib.sha256(mid.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def set_aside(messages, run_ms):
-    """(the message records that pass the check, set-aside entries for those that do not). An entry
-    holds the id (or its digest), the field paths and reasons, and the time; never a value."""
+def set_aside(records, run_ms, id_field="message_id"):
+    """(the records that pass the check, set-aside entries for those that do not), for message
+    records (by ``message_id``) or unanswered requests (by ``request_id``). An entry holds the id
+    (or its digest), the field paths and reasons, and the time; never a value."""
     kept, aside = [], []
-    for rec in messages:
+    for rec in records:
         problems = check_record(rec)
         if not problems:
             kept.append(rec)
             continue
-        key = id_key(rec["message_id"])
-        aside.append({"ts": iso_ms(run_ms), "message_id": None if key.startswith("sha256:") else key,
-                      "message_id_sha256": key[7:] if key.startswith("sha256:") else None,
+        key = id_key(rec[id_field])
+        aside.append({"ts": iso_ms(run_ms), id_field: None if key.startswith("sha256:") else key,
+                      id_field + "_sha256": key[7:] if key.startswith("sha256:") else None,
                       "reason": "; ".join("%s: %s" % pr for pr in problems)[:1000]})
     return kept, aside
+
+
+def aside_key(entry, id_field):
+    return entry[id_field] or "sha256:" + entry[id_field + "_sha256"]
 
 
 def select(scans, emitted_messages, now, settle_ms):
@@ -411,7 +417,7 @@ def select_unanswered(scans, emitted_requests, now, settle_ms):
     out, seen = [], set()
     for scan in scans:
         for rid, d in scan.requests.items():
-            if rid in refs or rid in emitted_requests or rid in seen:
+            if rid in refs or id_key(rid) in emitted_requests or rid in seen:
                 continue
             sent = ts_ms(d.get("timestamp"))
             if sent is not None and now - sent >= settle_ms:
@@ -421,12 +427,12 @@ def select_unanswered(scans, emitted_requests, now, settle_ms):
 
 
 def run_record(machine, run_ms, files_scanned, unparseable, n_messages, pending, n_unanswered,
-               newest_ts, auth_mode, settle_seconds, n_set_aside=0):
+               newest_ts, auth_mode, settle_seconds, n_set_aside=0, n_unanswered_aside=0):
     return {
         "kind": "counter_run", "counter_version": COUNTER_VERSION, "machine": machine,
         "run_utc": iso_ms(run_ms), "files_scanned": files_scanned, "lines_unparseable": unparseable,
         "messages_emitted": n_messages, "messages_pending": pending, "messages_set_aside": n_set_aside,
-        "unanswered_emitted": n_unanswered,
+        "unanswered_set_aside": n_unanswered_aside, "unanswered_emitted": n_unanswered,
         "newest_transcript_ts": newest_ts, "auth_mode": auth_mode, "settle_seconds": settle_seconds,
     }
 
@@ -596,18 +602,21 @@ def main(argv=None) -> int:
     emitted_messages = set(done["messages"])
     emitted_requests = set(done["unanswered"])
     aside_before = set(done.get("set_aside", []))
+    unanswered_aside_before = set(done.get("unanswered_set_aside", []))
 
     scans, unparseable = scan_tree(projects) if os.path.isdir(projects) else ([], 0)
     settle_ms = args.settle_seconds * 1000
     messages, pending = select(scans, emitted_messages | aside_before, run_ms, settle_ms)
     messages, aside = set_aside(messages, run_ms)
-    unanswered = select_unanswered(scans, emitted_requests, run_ms, settle_ms)
+    unanswered = select_unanswered(scans, emitted_requests | unanswered_aside_before, run_ms, settle_ms)
+    unanswered, unanswered_aside = set_aside(unanswered, run_ms, "request_id")
     newest = max((s for s in scans if s.newest_ms is not None), key=lambda s: s.newest_ms, default=None)
     run = run_record(args.machine, run_ms, len(scans), unparseable, len(messages), pending, len(unanswered),
-                     newest.newest_ts if newest else None, args.auth_mode, args.settle_seconds, len(aside))
+                     newest.newest_ts if newest else None, args.auth_mode, args.settle_seconds, len(aside),
+                     len(unanswered_aside))
     records = messages + unanswered + [run]
 
-    violations = check_all(unanswered + [run])
+    violations = check_all([run])
     if violations:
         print("usage-counter: refused, nothing written: %d record field(s) break FORMAT.md" % len(violations),
               file=sys.stderr)
@@ -615,14 +624,16 @@ def main(argv=None) -> int:
             print("  " + line, file=sys.stderr)
         return 3
     aside_path = set_aside_path(state_path)
-    if aside:
-        print("usage-counter: %d message(s) break FORMAT.md and are set aside, not written (%s):"
-              % (len(aside), aside_path), file=sys.stderr)
-        for entry in aside[:50]:
-            print("  message: %s" % entry["reason"], file=sys.stderr)
+    for kind, entries in (("message", aside), ("unanswered_request", unanswered_aside)):
+        if entries:
+            print("usage-counter: %d %s record(s) break FORMAT.md and are set aside, not written (%s):"
+                  % (len(entries), kind, aside_path), file=sys.stderr)
+            for entry in entries[:50]:
+                print("  %s: %s" % (kind, entry["reason"]), file=sys.stderr)
 
     counts = ("files_scanned=%d lines_unparseable=%d messages_new=%d messages_pending=%d messages_set_aside=%d "
-              "unanswered_new=%d" % (len(scans), unparseable, len(messages), pending, len(aside), len(unanswered)))
+              "unanswered_new=%d unanswered_set_aside=%d" % (len(scans), unparseable, len(messages), pending,
+                                                             len(aside), len(unanswered), len(unanswered_aside)))
     if args.dry_run:
         print("usage-counter (dry run, nothing written): " + counts)
         return 0
@@ -634,12 +645,13 @@ def main(argv=None) -> int:
         for k, chunk in enumerate(parts, 1):
             header = dumps(header_record(args.machine, now_ms(), run_ms, k, len(parts), len(chunk)))
             names.append(write_file(args.outbox, header + "\n" + "".join(x + "\n" for x in chunk)))
-        if aside:
-            append_set_aside(aside_path, aside)
+        if aside or unanswered_aside:
+            append_set_aside(aside_path, aside + unanswered_aside)
         done["messages"] = sorted(emitted_messages | {r["message_id"] for r in messages})
         done["unanswered"] = sorted(emitted_requests | {r["request_id"] for r in unanswered})
-        done["set_aside"] = sorted(aside_before | {e["message_id"] or "sha256:" + e["message_id_sha256"]
-                                                   for e in aside})
+        done["set_aside"] = sorted(aside_before | {aside_key(e, "message_id") for e in aside})
+        done["unanswered_set_aside"] = sorted(unanswered_aside_before
+                                              | {aside_key(e, "request_id") for e in unanswered_aside})
         save_state(state_path, state)
     except OSError as e:
         print("usage-counter: could not write: %s" % e.__class__.__name__, file=sys.stderr)

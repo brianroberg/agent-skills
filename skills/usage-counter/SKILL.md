@@ -25,12 +25,12 @@ a string value that is not a token (it holds a space, or is over 64 characters) 
 its key. Every record is checked against
 that list before anything is written:
 
-- A message that fails is **set aside**: it is not written and the run completes. Its id (or
-  the id's SHA-256, when the id itself fails), the field path and reason, and the time go to
-  `<state>.set-aside.jsonl` beside the state file; the run's `counter_run` counts it in
-  `messages_set_aside`; this counter version does not try it again. stderr names the field
-  path, not the value.
-- Any other record that fails refuses the run: no file, the state file as it was, exit 3.
+- A message or unanswered request that fails is **set aside**: it is not written and the run
+  completes. Its id (or the id's SHA-256, when the id itself fails), the field path and reason,
+  and the time go to `<state>.set-aside.jsonl` beside the state file; the run's `counter_run`
+  counts it in `messages_set_aside` or `unanswered_set_aside`; this counter version does not try
+  it again. stderr names the field path, not the value.
+- A `counter_run` record that fails refuses the run: no file, the state file as it was, exit 3.
 
 `tests/test_usage_counter.py` plants text in usage fields, line fields, ids and timestamps and
 checks that each message is set aside or loses the field, and that the text appears in no
@@ -69,9 +69,9 @@ python3 <skill-dir>/scripts/usage_counter.py --machine <name> --outbox <dir>
 
 | exit | meaning |
 |---|---|
-| 0 | done, or the dry run printed its counts; messages set aside are counted in `messages_set_aside=` |
+| 0 | done, or the dry run printed its counts; records set aside are counted in `messages_set_aside=` and `unanswered_set_aside=` |
 | 2 | bad arguments (a machine name outside the pattern, a missing option) |
-| 3 | refused: a record other than a message broke `FORMAT.md`, the state file could not be read or belongs to another machine name, or a file could not be written. Nothing was written to the state file; parts written before a failed write stay in the outbox and are sent, and the next run writes their records again (the ingester keeps one row per message) |
+| 3 | refused: the run's own `counter_run` record broke `FORMAT.md`, the state file could not be read or belongs to another machine name, or a file could not be written. Nothing was written to the state file; parts written before a failed write stay in the outbox and are sent, and the next run writes their records again (the ingester keeps one row per message) |
 
 Where the outbox is:
 

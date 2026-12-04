@@ -643,6 +643,31 @@ def test_a_message_set_aside_is_not_tried_again(env):
     assert len(env.set_aside_lines()) == 1
 
 
+@pytest.mark.parametrize("bad", ["model", "request id"])
+def test_an_unanswered_request_that_fails_the_check_is_set_aside_not_the_run(env, bad):
+    # round-2 finding R2C2, answered for the format's owner on 2026-12-04: set aside like a message,
+    # counted in counter_run.unanswered_set_aside; a failing value is never written as null
+    lost = api_request("PLANTED-" + "x" * 130 if bad == "request id" else "r-lost", 0,
+                       model="PLANTED-" + "m" * 70 if bad == "model" else "claude-opus-5-5")
+    write(env.transcript(), [lost, api_request("r-1", 1), assistant("msg_ok", 2, "r-1")])
+    code, out, err = env.run()
+    assert code == 0, err
+    assert [m["message_id"] for m in env.kind("message")] == ["msg_ok"] and env.kind("unanswered_request") == []
+    run = env.kind("counter_run")[0]
+    assert run["unanswered_set_aside"] == 1 and run["messages_set_aside"] == 0
+    (aside,) = env.set_aside_lines()
+    if bad == "model":
+        assert aside["request_id"] == "r-lost"
+    else:
+        assert aside["request_id"] is None and len(aside["request_id_sha256"]) == 64
+    assert "unanswered_request" in err and "PLANTED" not in out + err
+    assert_no_content(env, out, err)
+    assert all("PLANTED" not in b for b in [env.set_aside.read_text(), env.state.read_text()])
+    env.now += dt.timedelta(minutes=1)
+    assert env.run()[0] == 0 and env.kind("counter_run")[-1]["unanswered_set_aside"] == 0
+    assert len(env.set_aside_lines()) == 1
+
+
 def test_a_non_finite_number_in_usage_sets_the_message_aside(env):
     line = json.dumps(assistant("msg_nan", 1, "r-1")).replace('"input_tokens": 10', '"input_tokens": NaN', 1)
     write(env.transcript(), [api_request("r-1", 0), line])
