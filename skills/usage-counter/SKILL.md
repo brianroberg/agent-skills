@@ -1,6 +1,6 @@
 ---
 name: usage-counter
-description: Use when asked to count this machine's Claude Code usage, run the usage counter, save this machine's usage history before its transcripts expire, see what the counter would write (dry run), set up or check the status-line logger, or install, check or remove the Mac's hourly usage poster. Reads the transcripts under ~/.claude/projects and writes usage transfer files (FORMAT.md) to an outbox for the usage ledger; it copies numbers, ids, times and model names, never conversation text.
+description: Use when asked to count this machine's Claude Code usage, run the usage counter, save this machine's usage history before its transcripts expire, see what the counter would write (dry run), set up or check the status-line logger, or install, check or remove the Mac's hourly usage poster. Reads the transcripts under ~/.claude/projects and writes usage transfer files (FORMAT.md) to an outbox for the usage ledger; it copies numbers, ids, times, model names and short token values, each checked by field name, type and length, and no message or tool text.
 allowed-tools: Bash
 ---
 
@@ -20,7 +20,9 @@ The format is `FORMAT.md`, next to this file. The script is
 ## What leaves a transcript
 
 Only the fields `FORMAT.md` lists: times, ids, model names, short enum values and token
-counts, and the project folder's name cut to 64 characters. Every record is checked against
+counts, and the project folder's name cut to 64 characters. Inside a message's usage object,
+a string value that is not a token (it holds a space, or is over 64 characters) is dropped with
+its key. Every record is checked against
 that list before anything is written. If one record fails, the run writes no file, leaves the
 state file as it was, and exits 3; the error names the record number, kind and field path, not
 the value. `tests/test_usage_counter.py` plants text in usage fields, line fields, ids and

@@ -485,25 +485,64 @@ PLANTED = "PLANTED private words from a conversation"
 
 
 def planted_cases():
-    long_token = "PLANTED-" + "x" * 70
     def usage_extra(**kw):
         u = usage()
         u.update(kw)
         return u
-    def nested():
-        u = usage()
-        u["iterations"][0]["note"] = PLANTED
-        return u
     return {
-        "unexpected usage field": lambda: assistant("msg_x", 1, "r-1", usage_extra(note=PLANTED)),
-        "expected usage field": lambda: assistant("msg_x", 1, "r-1", usage_extra(service_tier=PLANTED)),
         "a usage key": lambda: assistant("msg_x", 1, "r-1", usage_extra(**{PLANTED: 1})),
-        "inside an iteration": lambda: assistant("msg_x", 1, "r-1", nested()),
-        "a long token": lambda: assistant("msg_x", 1, "r-1", usage_extra(speed=long_token)),
         "a copied line field": lambda: assistant("msg_x", 1, "r-1", entrypoint=PLANTED),
         "a message id": lambda: assistant(PLANTED, 1, "r-1"),
         "a timestamp": lambda: assistant("msg_x", 1, "r-1", timestamp=PLANTED),
     }
+
+
+def usage_string_cases():
+    def with_(**kw):
+        u = usage()
+        u.update(kw)
+        return u, list(kw)
+
+    def nested():
+        u = usage()
+        u["iterations"][0]["note"] = PLANTED
+        return u, ["iterations.0.note"]
+
+    def in_array():
+        u = usage()
+        u["iterations"].append(PLANTED)
+        return u, ["iterations.1"]
+
+    return {
+        "an unknown usage key": lambda: with_(note=PLANTED),
+        "a known usage key": lambda: with_(service_tier=PLANTED),
+        "a long token": lambda: with_(speed="PLANTED-" + "x" * 70),
+        "inside an iteration": nested,
+        "an array item": in_array,
+    }
+
+
+@pytest.mark.parametrize("case", list(usage_string_cases()))
+def test_a_usage_string_that_is_not_a_token_drops_its_key_not_the_message(env, case):
+    # review C1, as answered for the ingester's owner on 2026-12-04: unknown keys are kept, and a
+    # string value that is not a token drops its key (or array item); it does not refuse the message
+    u, dropped = usage_string_cases()[case]()
+    write(env.transcript(), [api_request("r-1", 0), assistant("msg_x", 1, "r-1", u), api_request("r-2", 2)])
+    code, out, err = env.run()
+    assert code == 0, err
+    (msg,) = env.kind("message")
+    raw = msg["usage_raw"]
+    assert raw["input_tokens"] == 10 and raw["iterations"][0]["output_tokens"] == 20
+    for path in dropped:
+        head, _, rest = path.partition(".")
+        if not rest:
+            assert head not in raw
+        elif rest == "0.note":
+            assert "note" not in raw[head][0]
+        else:
+            assert len(raw[head]) == 1
+    assert "PLANTED" not in out + err
+    assert all("PLANTED" not in p.read_text() for p in env.files())
 
 
 @pytest.mark.parametrize("case", list(planted_cases()))

@@ -54,7 +54,10 @@ but only these fields leave it.
 
 Times are copied as the transcript wrote them; the ingester normalises them. Unknown model
 names and unknown keys inside an **object** value pass: every release brings new ones. The
-types bound shape and length, not vocabulary.
+types bound shape and length, not vocabulary. In a message's `usage_raw`, a string value that
+is not a token is dropped with its key (in an array, the item is dropped) before the check; it
+does not fail the record. Strings that are tokens are kept: the advisor's share of a response
+is told by `type` and `model` strings inside `usage.iterations`.
 
 ## Record kinds
 
@@ -106,7 +109,7 @@ written over several lines, one per content block; the fields come from its firs
 | user_type | token | yes | `userType` |
 | model | token | yes | `message.model` |
 | project | project | yes | the transcript's folder under `projects/`, characters outside the project type replaced by `-`, the last 64 kept |
-| usage_raw | object | no | `message.usage`, whole |
+| usage_raw | object | no | `message.usage`, whole, less any string value that is not a token (see Value types) |
 
 ### unanswered_request
 

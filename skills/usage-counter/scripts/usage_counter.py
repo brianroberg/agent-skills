@@ -306,6 +306,24 @@ def _get(d, key):
     return d.get(key) if isinstance(d, dict) else None
 
 
+def _not_a_token(x):
+    return isinstance(x, str) and not _is_text(x, 64)
+
+
+def usage_kept(v, depth=1):
+    """``message.usage`` with every string value that is not a token dropped, with its key (or, in
+    an array, the item). Keys and every other value are kept for the allow-list check to judge, so
+    a new token type is not lost (FORMAT.md, the message's usage_raw). Below the object type's
+    depth limit nothing is changed: the check refuses that anyway."""
+    if depth > OBJECT_MAX_DEPTH:
+        return v
+    if isinstance(v, dict):
+        return {k: usage_kept(x, depth + 1) for k, x in v.items() if not _not_a_token(x)}
+    if isinstance(v, list):
+        return [usage_kept(x, depth + 1) for x in v if not _not_a_token(x)]
+    return v
+
+
 def message_record(scan, m):
     f, last = m.first, m.last
     req = scan.requests.get(f.get("requestRef")) if isinstance(f.get("requestRef"), str) else None
@@ -322,7 +340,7 @@ def message_record(scan, m):
         "stop_reason": _get(last.get("message"), "stop_reason"),
         "is_api_error_message": f.get("isApiErrorMessage"), "user_type": f.get("userType"),
         "model": _get(f.get("message"), "model"), "project": project_name(scan.project),
-        "usage_raw": _get(last.get("message"), "usage"),
+        "usage_raw": usage_kept(_get(last.get("message"), "usage")),
     }
 
 
