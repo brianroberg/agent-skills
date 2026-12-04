@@ -27,9 +27,10 @@ that list before anything is written:
 
 - A message or unanswered request that fails is **set aside**: it is not written and the run
   completes. Its id (or the id's SHA-256, when the id itself fails), the field path and reason,
-  and the time go to `<state>.set-aside.jsonl` beside the state file; the run's `counter_run`
-  counts it in `messages_set_aside` or `unanswered_set_aside`; this counter version does not try
-  it again. stderr names the field path, not the value.
+  and the time go to a set-aside file beside the state file, named like it with `.json` replaced
+  by `.set-aside.jsonl` (by default `~/.local/state/usage-counter/<machine>.set-aside.jsonl`);
+  the run's `counter_run` counts it in `messages_set_aside` or `unanswered_set_aside`; this
+  counter version does not try it again. stderr names the field path, not the value.
 - A `counter_run` record that fails refuses the run: no file, the state file as it was, exit 3.
 
 `tests/test_usage_counter.py` plants text in usage fields, line fields, ids and timestamps and
