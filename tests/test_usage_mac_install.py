@@ -160,6 +160,34 @@ def test_apply_with_another_digest_changes_nothing(rig):
     assert rig.files() == [] and rig.receiver.requests == [] and fakes.calls(rig.bin, "launchctl") == []
 
 
+def _changed(rig, tmp_path, what):
+    """(the dry run's extra arguments, apply's) differing in one argument the job depends on."""
+    if what == "--scripts-dir":
+        other = tmp_path / "other-scripts"
+        other.mkdir()
+        for name in ("usage_poster.py", "usage_counter.py", "statusline_logger.py"):
+            (other / name).write_bytes((SCRIPTS / name).read_bytes())
+        return [], ["--scripts-dir", str(other)]
+    if what == "--token-file":
+        return [], ["--token-file", str(rig.home / "token")]
+    return [], [what, {"--receiver": rig.receiver.url + "/other", "--outbox": str(rig.data / "elsewhere"),
+                       "--data-dir": str(rig.home / "other-data"), "--python": "/usr/local/bin/python3"}[what]]
+
+
+@pytest.mark.parametrize("what", ["--receiver", "--outbox", "--data-dir", "--token-file", "--scripts-dir", "--python"])
+def test_the_digest_binds_every_argument_the_job_depends_on(rig, tmp_path, what):
+    # review I1: a dry run with one value, then apply with another, must be refused (exit 4)
+    dry, applied = _changed(rig, tmp_path, what)
+    d = rig.digest(*dry)
+    argv = rig.args(*applied, "--apply", "--expect", d)
+    if what == "--receiver":  # rig.args puts its own --receiver first; argparse keeps the last one
+        argv = [a if a != rig.receiver.url else rig.receiver.url + "/other" for a in rig.args("--apply", "--expect", d)]
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), *argv], capture_output=True, text=True, timeout=120,
+                       check=False, env={"PATH": "/usr/bin:/bin", "HOME": str(rig.home)})
+    assert r.returncode == 4, r.stdout + r.stderr
+    assert rig.receiver.requests == [] and fakes.calls(rig.bin, "launchctl") == [] and not rig.plist.exists()
+
+
 def test_apply_posts_a_test_file_then_installs_and_verifies_the_job(rig):
     d = rig.digest()
     r = rig.run("--apply", "--expect", d)
