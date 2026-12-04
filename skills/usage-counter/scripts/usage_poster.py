@@ -107,8 +107,11 @@ def read_token(args) -> tuple:
             return None, "the token file %s cannot be read" % args.token_file
         where = "the token file %s" % args.token_file
     else:
-        r = subprocess.run([args.security, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", args.machine,
-                            "-w"], capture_output=True, text=True, check=False, timeout=60)
+        try:
+            r = subprocess.run([args.security, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", args.machine,
+                                "-w"], capture_output=True, text=True, check=False, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:  # a missing tool, or a prompt nobody answers
+            return None, "the keychain could not be read (%s)" % e.__class__.__name__
         if r.returncode != 0:
             return None, ("no keychain item for service %s, account %s (security exited %d)"
                           % (KEYCHAIN_SERVICE, args.machine, r.returncode))
@@ -124,8 +127,11 @@ def post(path: str, url: str, token: str, curl: str) -> tuple:
     cmd = [curl, "-q", "-sS", "--max-time", str(CURL_MAX_TIME), "--connect-timeout", "15", "-H", "@-",
            "-H", "Content-Type: application/x-ndjson", "--data-binary", "@" + path,
            "-w", "\n%{http_code}", url.rstrip("/") + "/v1/files"]
-    r = subprocess.run(cmd, input="Authorization: Bearer %s\n" % token, capture_output=True, text=True,
-                       check=False, timeout=CURL_MAX_TIME + 30)
+    try:
+        r = subprocess.run(cmd, input="Authorization: Bearer %s\n" % token, capture_output=True, text=True,
+                           check=False, timeout=CURL_MAX_TIME + 30)
+    except (OSError, subprocess.TimeoutExpired):  # no curl, or it hung past its own --max-time: no answer
+        return 0, None
     body, _, code = r.stdout.rpartition("\n")
     status = int(code) if r.returncode == 0 and code.isdigit() else 0
     try:

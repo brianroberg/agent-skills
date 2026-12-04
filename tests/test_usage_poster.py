@@ -249,6 +249,36 @@ def test_no_keychain_item_means_nothing_is_posted(rig):
 # ── the counter and the logger run first ──
 
 
+def test_a_security_tool_that_cannot_run_means_nothing_posted_not_a_traceback(rig):
+    # review P3
+    rig.put(A)
+    r = rig.run("--security", str(rig.tmp / "no-such-security"), token=False)
+    assert r.returncode == 1 and "nothing posted" in r.stdout and "Traceback" not in r.stderr
+    assert rig.names("outbox") == [A]
+
+
+def _poster_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("usage_poster_inproc", SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_a_keychain_or_curl_timeout_is_no_token_or_no_answer(rig, monkeypatch):
+    # review P3: under launchd an unanswered keychain prompt hits the timeout
+    m = _poster_module()
+
+    def timeout(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+
+    monkeypatch.setattr(m.subprocess, "run", timeout)
+    args = m.parse_args(rig.args(token=False))
+    token, why = m.read_token(args)
+    assert token is None and "TimeoutExpired" in why
+    assert m.post(str(rig.put(A)), rig.receiver.url, TOKEN, str(rig.curl)) == (0, None)
+
+
 def test_it_runs_the_counter_then_the_loggers_flush_before_posting(rig):
     rig.run()
     counter, flush = fakes.calls(rig.bin, "python")
