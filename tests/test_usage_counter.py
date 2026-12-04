@@ -667,6 +667,16 @@ def test_an_array_nested_past_the_depth_limit_sets_the_message_aside_and_never_c
     assert run["messages_set_aside"] + run["lines_unparseable"] == 1  # Python 3.9's json gives up at ~1,000
 
 
+def test_a_message_set_aside_under_its_ids_digest_is_not_tried_again(env):
+    # round-2 finding R2C4: an id that fails the id type is kept as sha256:<hex>; the next run
+    # must match it by that key, or the message is set aside and counted again every run
+    write(env.transcript(), [api_request("r-1", 0), assistant("msg_" + "x" * 130, 1, "r-1")])
+    assert env.run()[0] == 0 and env.set_aside_lines()[0]["message_id"] is None
+    env.now += dt.timedelta(minutes=1)
+    assert env.run()[0] == 0 and env.kind("counter_run")[-1]["messages_set_aside"] == 0
+    assert len(env.set_aside_lines()) == 1
+
+
 def test_a_message_set_aside_is_not_tried_again(env):
     write(env.transcript(), [api_request("r-1", 0), assistant("msg_x", 1, "r-1", entrypoint=PLANTED)])
     assert env.run()[0] == 0
