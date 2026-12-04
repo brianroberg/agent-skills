@@ -139,9 +139,11 @@ posts each outbox file with curl:
 
 - a 201 for the file's own SHA-256 moves it to `<data-dir>/posted/`, deleted 60 days later;
 - a 400 or 413 (the receiver will never take it) moves it to `<data-dir>/rejected/`, kept;
-- anything else (no answer, 401, 429, 507, 5xx) leaves it in the outbox and stops the run; the
-  next hour tries again. A file not yet posted is never deleted (`tests/test_usage_poster.py`,
-  the failure, rejection and pruning tests);
+- anything else (no answer, 401, 429, 507, 5xx, or a code the receiver does not send) leaves it
+  in the outbox and stops the run; the next hour tries again. A 401 adds one line saying the
+  receiver refused the token (it was removed or replaced there); a code outside the receiver's
+  table (FORMAT.md, Receiver answers) adds one line naming it. A file not yet posted is never
+  deleted (`tests/test_usage_poster.py`, the failure, rejection and pruning tests);
 - every attempt is a line in `<data-dir>/sent-log.jsonl` (file, SHA-256, time, HTTP status,
   outcome, stored name). Output goes to `~/Library/Logs/usage-ledger/poster.log`.
 

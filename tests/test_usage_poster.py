@@ -140,6 +140,27 @@ def test_a_failed_post_keeps_the_file_and_stops_the_run(rig, status):
     assert rig.names("outbox") == [] and rig.names("posted") == [A, B]
 
 
+def test_a_401_says_in_one_plain_line_that_the_receiver_refused_the_token(rig):
+    # review P1, the receiver's table as its owner gave it on 2026-12-04: a 401 that recurs means
+    # the token was removed, so each run's log says so in one plain line
+    rig.put(A)
+    rig.receiver.script = [401]
+    r = rig.run()
+    assert r.returncode == 1 and rig.names("outbox") == [A]
+    assert len([x for x in r.stdout.splitlines() if "refused the token" in x]) == 1
+    assert TOKEN not in r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("status", [403, 404, 409, 422])
+def test_a_code_the_receiver_does_not_send_keeps_the_file_and_is_named_in_the_log(rig, status):
+    # review P1: only 400 and 413 reject a file; any code outside the receiver's table is retried
+    rig.put(A)
+    rig.receiver.script = [status]
+    r = rig.run()
+    assert r.returncode == 1 and rig.names("outbox") == [A] and rig.names("rejected") == []
+    assert "HTTP %d is not an answer the receiver sends" % status in r.stdout
+
+
 def test_an_unreachable_receiver_keeps_every_file(rig):
     rig.put(A)
     r = rig.run(url="http://127.0.0.1:9")  # the discard port: nothing listens

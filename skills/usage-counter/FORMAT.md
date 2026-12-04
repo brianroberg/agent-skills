@@ -59,6 +59,22 @@ hashing it instead would be a one-line change).
   next run writes its records again. A missing part or a missing `counter_run` is a diagnostic,
   never a reason to refuse a file.
 
+## Receiver answers
+
+A file posted to the receiver (`POST /v1/files`) gets one of these answers. The receiver
+stores a file under its token's machine name; it does not read the header to choose one.
+
+| answer | the poster |
+|---|---|
+| 201, with the SHA-256 of the bytes sent | the file is stored: it moves to `posted/` |
+| 201, with another SHA-256 | keeps the file and tries again next hour |
+| 400 or 413 | the receiver will never take this file: it moves to `rejected/`, kept |
+| 401 | the token is not known (removed or replaced): keeps the file, tries again next hour, and says so in one line each run |
+| 429, 507, any 5xx, or no answer | keeps the file and tries again next hour |
+| any other code | not one the receiver sends: keeps the file, tries again next hour, and names the code in its log |
+
+No answer outside this table deletes or rejects a file.
+
 ## Value types
 
 | type | rule |

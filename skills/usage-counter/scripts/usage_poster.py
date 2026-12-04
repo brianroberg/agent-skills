@@ -12,8 +12,10 @@ One run: run the usage counter (``--auth-mode subscription``) and the status-lin
   to the post, so the 60 days count from then).
 - **400 or 413:** the receiver will never take it; it moves to ``<data-dir>/rejected/``, kept,
   and the run goes on.
-- **Anything else** (no answer, 401, 429, 507, 5xx, or a 201 for other bytes): the file stays in
-  the outbox, the run stops, and the next hour tries again. A file is never deleted until it has
+- **Anything else** (no answer, 401, 429, 507, 5xx, a code the receiver does not send, or a 201
+  for other bytes): the file stays in the outbox, the run stops, and the next hour tries again.
+  A 401 adds one line saying the receiver refused the token; a code outside the receiver's table
+  (FORMAT.md, Receiver answers) adds one line naming it. A file is never deleted until it has
   been posted; posted files are deleted ``--keep-days`` after their post.
 - Every attempt appends one line to ``<data-dir>/sent-log.jsonl``: file, SHA-256, time, HTTP
   status (0 when there was no answer), outcome, and the receiver's stored name.
@@ -46,6 +48,7 @@ TOKEN_RE = re.compile(r"^[\x21-\x39\x3b-\x7e]{32,}$")  # printable ASCII, no spa
 NAME_RE = re.compile(r"^\d{8}T\d{6}\.\d{3}Z-[0-9a-f]{8,32}\.jsonl$")
 POSTED, RETRY, REJECTED, MISMATCH = "posted", "retry", "rejected", "mismatch"
 PERMANENT = (400, 413)
+RETRIED = (401, 429, 507)  # with any 5xx and no answer: the rest of the receiver's table (FORMAT.md)
 CURL_MAX_TIME = 120
 
 
@@ -166,6 +169,12 @@ def post_all(args, token: str) -> bool:
         log_attempt(args.data_dir, {"file": name, "sha256": sha, "time_utc": utc_now(), "http_status": status,
                                     "outcome": result, "stored": stored})
         say("%s: %s (HTTP %d)" % (name, result, status))
+        if status == 401:
+            say("the receiver refused the token (HTTP 401): it was removed or replaced there, so nothing will "
+                "post until the keychain item or token file holds the token the receiver now issues")
+        elif result == RETRY and status and status not in RETRIED and not 500 <= status <= 599:
+            say("HTTP %d is not an answer the receiver sends (FORMAT.md, Receiver answers); %s is kept for the "
+                "next run" % (status, name))
         if result == POSTED:
             move(path, os.path.join(args.data_dir, "posted"), touch=True)
         elif result == REJECTED:
