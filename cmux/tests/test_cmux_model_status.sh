@@ -102,6 +102,9 @@ check "a percent that rounds to zero is left out" "Fable 5.2 · high" "$(run "$c
 check "null current_usage is left out, not replaced by used_percentage" "Fable 5.2 · high" "$(run "$ctx_usage_null")"
 check "a missing window size is left out" "Fable 5.2 · high" "$(run "$ctx_no_size")"
 check "a zero window size is left out" "Fable 5.2 · high" "$(run "$ctx_zero_size")"
+# The size guard and the jq call's 2>/dev/null each hide a division by zero, so this check
+# fails when both are gone or when the figure is computed outside jq (bash's $(( )) prints
+# "division by 0"); stdout is the same in those cases, so the other checks pass.
 check "a zero window size prints nothing on stderr" "" "$(cat "$work/stderr")"
 check "a missing token count is left out" "Fable 5.2 · high" "$(run "$ctx_count_missing")"
 check "used_percentage alone is not shown" "Fable 5.2 · high" "$(run "$ctx_pct_only")"
