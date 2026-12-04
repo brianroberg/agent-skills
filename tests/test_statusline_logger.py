@@ -373,6 +373,14 @@ def test_a_held_lock_is_waited_on_for_50_ms_at_most(mod, rig):
     assert 0.04 <= took < 0.15 and rig.spooled() == []
 
 
+def test_the_status_line_waits_50_ms_for_the_spools_lock(mod, rig, monkeypatch):
+    # round-2 finding R2C9: the timed test above allows up to 150 ms; this pins the documented 50 ms
+    waits = []
+    monkeypatch.setattr(mod, "_lock", lambda fd, wait: waits.append(wait) or False)
+    mod.log_reading(mod.parse_args(rig.args()), status_input(), NOW_MS)
+    assert waits == [0.05]
+
+
 def test_a_reading_that_fails_the_format_check_is_not_written(mod, rig, monkeypatch):
     monkeypatch.setattr(mod, "build_snapshot", lambda data: {"note": f"{MARK} sentence with spaces"})
     code, shown = rig.call(mod, status_input())
