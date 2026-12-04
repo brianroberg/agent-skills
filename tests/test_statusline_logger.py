@@ -161,8 +161,8 @@ def test_context_is_a_share_of_the_models_full_window_not_the_auto_compact_windo
     r, _ = rig.run({"context_window": FULL_WINDOW})
     assert r.stdout.decode() == "-- · Effort: -- · Context: 16%"
     half = {"context_window_size": 200000, "used_percentage": 99,
-            "current_usage": {"input_tokens": 10, "cache_read_input_tokens": 99990}}
-    r, _ = rig.run({"context_window": half})  # a missing token field counts as zero
+            "current_usage": {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 99990}}
+    r, _ = rig.run({"context_window": half})
     assert r.stdout.decode() == "-- · Effort: -- · Context: 50%"
 
 
@@ -170,7 +170,10 @@ def test_context_shows_no_figure_rather_than_one_on_another_base(rig):
     for window in ({"context_window_size": 1000000, "current_usage": None, "used_percentage": 39},
                    {"current_usage": FULL_WINDOW["current_usage"], "used_percentage": 39},
                    {"context_window_size": 0, "current_usage": FULL_WINDOW["current_usage"], "used_percentage": 39},
-                   {"context_window_size": 1000000, "current_usage": {"input_tokens": "many"}, "used_percentage": 39}):
+                   {"context_window_size": 1000000, "current_usage": {"input_tokens": "many"}, "used_percentage": 39},
+                   # a missing count leaves the figure out, as the cmux status line does (review L3)
+                   {"context_window_size": 1000000, "used_percentage": 39,
+                    "current_usage": {"input_tokens": 400000, "output_tokens": 8}}):
         r, _ = rig.run({"context_window": window})
         assert r.stdout.decode() == "-- · Effort: -- · Context: --", window
 

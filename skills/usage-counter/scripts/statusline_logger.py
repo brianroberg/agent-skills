@@ -145,8 +145,8 @@ def context_share(data):
     usage = _get(data, "context_window", "current_usage")
     if not _number(size) or size <= 0 or not isinstance(usage, dict):
         return None
-    tokens = [usage.get(f, 0) for f in CONTEXT_TOKEN_FIELDS]
-    if not all(_number(t) for t in tokens):
+    tokens = [usage.get(f) for f in CONTEXT_TOKEN_FIELDS]
+    if not all(_number(t) for t in tokens):  # a missing count is no figure, as cmux shows none
         return None
     return sum(tokens) * 100 / size
 
