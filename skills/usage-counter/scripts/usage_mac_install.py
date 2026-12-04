@@ -4,17 +4,18 @@
     python3 usage_mac_install.py --machine NAME --receiver URL --outbox DIR --data-dir DIR
                                  [--token-file FILE [--token-stdin]] [--scripts-dir DIR]
                                  [--python /usr/bin/python3]
+    ... the same, plus --apply --expect DIGEST
+    python3 usage_mac_install.py --uninstall
 
 The job runs the scripts in ``--scripts-dir``, by default the live clone's
 (``~/.local/share/agent-skills-live/skills/usage-counter/scripts``): a clone of this repo that
 stays on main, pulled to update the job. A folder that is not a clean checkout of main is refused.
-    ... the same, plus --apply --expect DIGEST
-    python3 usage_mac_install.py --uninstall
 
 With neither --apply nor --uninstall it is a dry run: it prints the job (the plist), the paths,
 where the token is read from, the shape of each curl call (no token), and every command apply
-would run, then a plan digest. It changes nothing; it only asks the keychain whether the item
-exists (``security`` without ``-w``, which never reads the secret).
+would run, then a plan digest. It changes nothing; it asks the keychain whether the item exists
+(``security`` without ``-w``, which does not read the secret) and asks git about the scripts
+folder with its optional locks off, so the checkout's index is not rewritten.
 
 ``--apply --expect DIGEST`` (the digest the dry run printed: the one yes) checks that the plan
 is still the same, then:
@@ -178,9 +179,11 @@ def checkout_head(scripts_dir: str) -> tuple:
     """(the head commit, None) when scripts_dir is in a git checkout on main with no change to a
     tracked file, else (None, why). The job runs whatever is checked out there each hour, so only
     the live clone, which stays on main, is taken; its head goes into the plan and the digest."""
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")  # git status would otherwise rewrite the index
+
     def git(*argv):
         return subprocess.run(["git", "-C", scripts_dir] + list(argv), capture_output=True, text=True,
-                              check=False, timeout=60)
+                              check=False, timeout=60, env=env)
     try:
         branch = git("rev-parse", "--abbrev-ref", "HEAD")
         if branch.returncode != 0:

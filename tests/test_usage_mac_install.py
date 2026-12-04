@@ -187,6 +187,16 @@ def test_an_untracked_file_in_the_live_clone_is_not_a_change(rig):
     assert rig.run().returncode == 0
 
 
+def test_the_dry_run_does_not_rewrite_the_live_clones_git_index(rig):
+    # round-2 finding R2I4 (a regression from I8): git status refreshes the index's cached times
+    index = rig.live / ".git" / "index"
+    os.utime(index, (1, 1))
+    touched = rig.scripts / "usage_poster.py"
+    os.utime(touched, (touched.stat().st_atime, touched.stat().st_mtime + 10))
+    assert rig.run().returncode == 0
+    assert index.stat().st_mtime == 1
+
+
 def test_a_pull_between_the_dry_run_and_apply_changes_the_digest(rig):
     d = rig.digest()
     (rig.live / "README.md").write_text("a newer main\n")
