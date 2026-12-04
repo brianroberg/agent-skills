@@ -10,6 +10,7 @@ import ast
 import datetime as dt
 import importlib.util
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -394,6 +395,31 @@ def test_a_broken_line_with_a_newline_is_counted_unparseable_and_the_rest_still_
 
 
 # ── settling: nothing half-written is frozen ──
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+def test_a_transcript_that_cannot_be_read_is_skipped_and_the_rest_counted(env):
+    # review C8: an unreadable transcript (or one Claude Code deletes mid-run) crashed the run
+    write(env.transcript(), [api_request("r-1", 0), assistant("msg_ok", 1, "r-1")])
+    hidden = env.transcript(name=SID2)
+    write(hidden, [api_request("r-2", 0), assistant("msg_hidden", 1, "r-2", sid=SID2)])
+    hidden.chmod(0)
+    try:
+        code, out, err = env.run()
+    finally:
+        hidden.chmod(0o600)
+    assert code == 0, err
+    assert [m["message_id"] for m in env.kind("message")] == ["msg_ok"]
+    assert "could not be read" in err and env.kind("counter_run")[0]["files_scanned"] == 1
+
+
+def test_a_line_nested_too_deep_to_parse_counts_as_unparseable(env):
+    # review C8: json raises RecursionError, not ValueError (at about 1,000 levels on Python 3.9)
+    deep = '{"a":' * 100000 + "1" + "}" * 100000
+    write(env.transcript(), [api_request("r-1", 0), deep, assistant("msg_ok", 1, "r-1")])
+    code, out, err = env.run()
+    assert code == 0, err
+    assert env.kind("counter_run")[0]["lines_unparseable"] == 1 and len(env.kind("message")) == 1
 
 
 def test_a_recent_last_message_waits_and_is_written_once_a_later_request_appears(env):

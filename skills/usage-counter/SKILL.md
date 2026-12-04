@@ -91,6 +91,9 @@ Where the outbox is:
 - A message is written once it is settled: a later `api-request` line exists in its
   transcript, or its last line is at least 30 minutes old. A half-written message waits for
   a later run and is counted in `messages_pending`.
+- A transcript that cannot be read (its permissions, or Claude Code deleting it mid-run) is
+  skipped with one line on stderr and read on the next run. A line nested too deep to parse
+  counts in `lines_unparseable`, like any other line that is not a JSON object.
 - Re-running is safe. The state file lists what has been written, per counter version, and a
   resumed session's copies of earlier messages are written once. If the state file is lost,
   the next run writes everything again and the ingester sees the rows it already has.

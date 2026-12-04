@@ -477,7 +477,7 @@ def read_lines(path):
             complete = raw.endswith(b"\n")
             try:
                 d = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):  # RecursionError: nested too deep
                 d = None
             if isinstance(d, dict):
                 out.append((idx, d))
@@ -487,7 +487,8 @@ def read_lines(path):
 
 
 def scan_tree(root):
-    """Scans of every *.jsonl under root, skipping dot-names; the count of unparseable lines."""
+    """Scans of every *.jsonl under root, skipping dot-names and files that cannot be read (one
+    line on stderr each, read again next run); the count of unparseable lines."""
     scans, bad = [], 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
@@ -496,7 +497,12 @@ def scan_tree(root):
                 continue
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, root).split(os.sep)
-            lines, n_bad = read_lines(path)
+            try:
+                lines, n_bad = read_lines(path)
+            except OSError as e:  # unreadable, or deleted by Claude Code's cleanup since the walk
+                print("usage-counter: skipped a transcript that could not be read (%s): %s"
+                      % (e.__class__.__name__, os.path.relpath(path, root)), file=sys.stderr)
+                continue
             bad += n_bad
             scans.append(scan_lines(path, rel[0] if len(rel) > 1 else None, lines))
     return scans, bad
