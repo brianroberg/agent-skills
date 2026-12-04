@@ -360,7 +360,9 @@ HTTP_OK = ["http://127.0.0.1:8080", "http://localhost:9", "http://[::1]:9", "htt
 HTTP_REFUSED = ["http://example.com", "http://192.168.1.10:8000", "http://100.128.0.1", "http://100.63.255.255",
                 "http://10.0.0.1", "http://evil-ts.net", "http://ts.net.example.com", "http://u@example.com",
                 # round-2 finding R2P1: urlsplit raises on these; the scripts must still exit 2
-                "http://[100.64.0.1", "http://100.64.0.1]", "https://[::1"]
+                "http://[100.64.0.1", "http://100.64.0.1]", "https://[::1",
+                # round-2 finding R2T1: a tailnet host with userinfo, which only the userinfo guard refuses
+                "http://u@100.64.0.1", "http://:@100.64.0.1"]
 
 
 @pytest.mark.parametrize("url", HTTP_OK)
