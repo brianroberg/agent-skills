@@ -636,8 +636,9 @@ def main(argv=None) -> int:
     aside_path = set_aside_path(state_path)
     for kind, entries in (("message", aside), ("unanswered_request", unanswered_aside)):
         if entries:
-            print("usage-counter: %d %s record(s) break FORMAT.md and are set aside, not written (%s):"
-                  % (len(entries), kind, aside_path), file=sys.stderr)
+            print("usage-counter: %d %s record(s) break FORMAT.md and %s (%s):"
+                  % (len(entries), kind, "would be set aside; this dry run writes nothing" if args.dry_run
+                     else "are set aside, not written", aside_path), file=sys.stderr)
             for entry in entries[:50]:
                 print("  %s: %s" % (kind, entry["reason"]), file=sys.stderr)
 

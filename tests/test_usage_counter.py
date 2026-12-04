@@ -724,6 +724,7 @@ def test_the_dry_run_runs_the_full_check_and_writes_nothing(env):
     code, out, err = env.run("--dry-run")
     assert code == 0 and env.files() == [] and not env.state.exists() and not env.set_aside.exists()
     assert "messages_set_aside=1" in out and "PLANTED" not in out + err
+    assert "would be set aside" in err and "are set aside" not in err  # round-2 finding R2C7
 
 
 def test_a_clean_dry_run_prints_counts_only_and_writes_nothing(env):
