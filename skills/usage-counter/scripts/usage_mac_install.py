@@ -139,8 +139,9 @@ def token_status(args) -> str:
     item = "keychain item: service %s, account %s" % (up.KEYCHAIN_SERVICE, args.machine)
     if r.returncode == 0:
         return item + " (found)"
-    return item + (" (NOT FOUND: add it first, in fish: security add-generic-password -U -s %s -a %s -w "
-                   "(openssl rand -hex 32))" % (up.KEYCHAIN_SERVICE, args.machine))
+    return item + (" (NOT FOUND)\n    Add the token the receiver issued for %s first; security asks for it, so it is"
+                   " on no command line:\n      security add-generic-password -U -s %s -a %s -w"
+                   % (args.machine, up.KEYCHAIN_SERVICE, args.machine))
 
 
 def waiting_status(args) -> list:

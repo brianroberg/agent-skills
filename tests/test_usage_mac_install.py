@@ -110,7 +110,12 @@ def test_the_token_file_route_is_named_in_the_job(rig):
 def test_a_missing_keychain_item_is_shown_and_says_how_to_add_it(rig):
     fakes.fake_security(rig.bin, None, MACHINE)
     r = rig.run()
-    assert r.returncode == 0 and "(NOT FOUND" in r.stdout and "security add-generic-password" in r.stdout
+    assert r.returncode == 0 and "(NOT FOUND" in r.stdout
+    # review I2: the hint ends with a bare -w, so security prompts and the token is on no command line,
+    # and it says the token is the one the receiver issued (a new random one would get a 401)
+    hint = next(x for x in r.stdout.splitlines() if "security add-generic-password" in x)
+    assert f"security add-generic-password -U -s usage-receiver -a {MACHINE} -w " in hint + " "
+    assert "openssl" not in r.stdout and "the receiver issued" in r.stdout
 
 
 def test_files_already_waiting_are_counted_and_another_machines_are_flagged(rig):

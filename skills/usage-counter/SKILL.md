@@ -147,8 +147,10 @@ posts each outbox file with curl:
 - every attempt is a line in `<data-dir>/sent-log.jsonl` (file, SHA-256, time, HTTP status,
   outcome, stored name). Output goes to `~/Library/Logs/usage-ledger/poster.log`.
 
-The token is the keychain item service `usage-receiver`, account `<machine>` (or a 0600 file
-with `--token-file`). It reaches curl on stdin, never on a command line, and is never printed
+The token is the one the receiver issued for this machine, kept as the keychain item service
+`usage-receiver`, account `<machine>` (or in a 0600 file with `--token-file`). To add it, run
+`security add-generic-password -U -s usage-receiver -a <machine> -w` with nothing after `-w`:
+`security` then asks for the token, so it is on no command line. It reaches curl on stdin, never on a command line, and is never printed
 (`test_the_token_goes_to_curl_on_stdin_never_on_its_command_line_or_in_any_output`).
 
 The install is a dry run first; it prints the plist, the paths, the token's place, the curl
