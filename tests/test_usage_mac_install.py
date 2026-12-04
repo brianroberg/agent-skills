@@ -340,6 +340,39 @@ def test_uninstall_when_nothing_is_installed_succeeds(rig):
     assert rig.run("--uninstall").returncode == 0
 
 
+def _uninstall_only(rig):
+    """--uninstall with none of the install arguments (review I6)."""
+    return subprocess.run([sys.executable, "-I", str(SCRIPT), "--uninstall", "--launchctl", str(rig.launchctl)],
+                          capture_output=True, text=True, timeout=120, check=False,
+                          env={"PATH": "/usr/bin:/bin", "HOME": str(rig.home)})
+
+
+def test_uninstall_needs_no_install_arguments_and_names_what_the_job_used(rig):
+    # review I6: the kept paths come from the plist, not from what is typed now
+    assert rig.run("--apply", "--expect", rig.digest()).returncode == 0
+    r = _uninstall_only(rig)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not rig.plist.exists()
+    assert str(rig.outbox) in r.stdout and str(rig.data) in r.stdout
+    assert str(rig.home / "Library/Logs/usage-ledger") in r.stdout
+    assert f"security delete-generic-password -s usage-receiver -a {MACHINE}" in r.stdout
+
+
+def test_uninstall_of_a_token_file_install_keeps_the_file_and_names_no_keychain_item(rig):
+    tf = rig.home / "receiver-token"
+    tf.write_text(TOKEN + "\n")
+    tf.chmod(0o600)
+    assert rig.run("--token-file", str(tf), "--apply", "--expect", rig.digest("--token-file", str(tf))).returncode == 0
+    r = _uninstall_only(rig)
+    assert r.returncode == 0 and str(tf) in r.stdout and "keychain" not in r.stdout and tf.exists()
+
+
+def test_uninstall_reports_the_bootout_exit_code(rig):
+    fakes.fake_launchctl(rig.bin, fail_on="bootout")
+    r = _uninstall_only(rig)
+    assert r.returncode == 0 and "exit 1" in r.stdout
+
+
 def test_installer_is_python_39_syntax_and_standard_library_only():
     src = SCRIPT.read_text()
     tree = ast.parse(src, feature_version=(3, 9))

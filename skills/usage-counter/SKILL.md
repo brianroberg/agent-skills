@@ -156,7 +156,9 @@ The token is the one the receiver issued for this machine, kept as the keychain 
 The install is a dry run first; it prints the plist, the paths, the token's place, the curl
 shape and every command, then a plan digest. The same command with
 `--apply --expect <digest>` posts a test file, requires a 201 stored under this machine's name,
-writes the plist and loads the job. `--uninstall` removes the job and keeps the data. The
+writes the plist and loads the job. `--uninstall` (it needs no other argument) removes the job
+and keeps the outbox, the data folder, the log folder and the token, naming each as the job used
+it. The
 receiver's URL is a parameter of both scripts. It must be `https://`, unless its host is
 loopback, a tailnet name (`*.ts.net`) or a tailnet address (100.64.0.0/10), where plain
 `http://` is taken because the tailnet or the host carries the token; both scripts refuse

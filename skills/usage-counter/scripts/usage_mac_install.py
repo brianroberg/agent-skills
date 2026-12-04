@@ -5,7 +5,7 @@
                                  [--token-file FILE [--token-stdin]] [--scripts-dir DIR]
                                  [--python /usr/bin/python3]
     ... the same, plus --apply --expect DIGEST
-    ... the same, plus --uninstall
+    python3 usage_mac_install.py --uninstall
 
 With neither --apply nor --uninstall it is a dry run: it prints the job (the plist), the paths,
 where the token is read from, the shape of each curl call (no token), and every command apply
@@ -25,9 +25,10 @@ is still the same, then:
    tries a second apart, since bootout can return before launchd has let the old copy go), and
    ``launchctl print`` to check it is loaded. RunAtLoad runs the first hour's job at once.
 
-If the test post fails, nothing is installed. ``--uninstall`` boots the job out and removes the
-plist; the outbox, the posted files, the sent-log and the token are kept, and it prints how to
-remove the keychain item.
+If the test post fails, nothing is installed. ``--uninstall`` (no other argument needed) boots the
+job out and removes the plist; it keeps the outbox, the data folder, the log folder and the token,
+naming each as the plist named it, and prints how to remove the keychain item when the job used
+one.
 
 Standard library only, Python 3.9 or later. Exit: 0 done · 2 bad arguments · 3 a step failed
 (it says which; nothing after it ran) · 4 the plan differs from the digest given.
@@ -282,16 +283,35 @@ def apply(args) -> None:
     print("loaded %s/%s; its first run starts now, then every hour. Log: %s" % (domain, LABEL, p["log"]))
 
 
+def installed_arguments(plist: str) -> dict:
+    """The job's --option values, as its plist names them; empty when there is no readable plist."""
+    try:
+        with open(plist, "rb") as fh:
+            argv = plistlib.load(fh).get("ProgramArguments", [])
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {a: argv[i + 1] for i, a in enumerate(argv[:-1]) if isinstance(a, str) and a.startswith("--")}
+
+
 def uninstall(args) -> None:
     p = paths(args)
+    named = installed_arguments(p["plist"])
     domain = "gui/%d" % os.getuid()
     rc = launchctl(args, "bootout", "%s/%s" % (domain, LABEL))
-    print("launchctl bootout %s/%s: %s" % (domain, LABEL, "done" if rc == 0 else "it was not loaded"))
+    print("launchctl bootout %s/%s: %s" % (domain, LABEL, "done" if rc == 0 else
+                                           "exit %d (it was not loaded, or launchctl failed)" % rc))
     if os.path.exists(p["plist"]):
         os.unlink(p["plist"])
         print("removed %s" % p["plist"])
-    print("kept: %s, %s and the token. To remove the keychain item, in fish:" % (args.outbox, args.data_dir))
-    print("  security delete-generic-password -s %s -a %s" % (up.KEYCHAIN_SERVICE, args.machine))
+    kept = [named.get("--outbox") or args.outbox, named.get("--data-dir") or args.data_dir, os.path.dirname(p["log"])]
+    print("kept: %s" % ", ".join(k for k in kept if k))
+    token_file = named.get("--token-file") or args.token_file
+    machine = named.get("--machine") or args.machine
+    if token_file:
+        print("kept the token file %s; delete it to remove the token" % token_file)
+    elif machine:
+        print("To remove the keychain item:")
+        print("  security delete-generic-password -s %s -a %s" % (up.KEYCHAIN_SERVICE, machine))
 
 
 # ---------------------------------------------------------------- main
@@ -299,10 +319,10 @@ def uninstall(args) -> None:
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(prog="usage_mac_install.py", description=__doc__.split("\n")[0])
-    ap.add_argument("--machine", required=True)
-    ap.add_argument("--receiver", required=True)
-    ap.add_argument("--outbox", required=True)
-    ap.add_argument("--data-dir", required=True)
+    ap.add_argument("--machine")
+    ap.add_argument("--receiver")
+    ap.add_argument("--outbox")
+    ap.add_argument("--data-dir")
     ap.add_argument("--token-file")
     ap.add_argument("--token-stdin", action="store_true")
     ap.add_argument("--scripts-dir", default=HERE)
@@ -321,9 +341,12 @@ def parse_args(argv):
             if not os.path.isabs(v):
                 ap.error("--%s must be an absolute path (or start with ~)" % name.replace("_", "-"))
             setattr(args, name, os.path.normpath(v))
-    if not up.MACHINE_RE.match(args.machine):
+    needed = [o for o in ("machine", "receiver", "outbox", "data_dir") if getattr(args, o) is None]
+    if needed and not args.uninstall:
+        ap.error("needed: %s" % ", ".join("--" + o.replace("_", "-") for o in needed))
+    if args.machine is not None and not up.MACHINE_RE.match(args.machine):
         ap.error("--machine must be 1 to 31 letters, digits, '_' or '-', starting with a letter or digit")
-    why = up.receiver_problem(args.receiver)
+    why = up.receiver_problem(args.receiver) if args.receiver is not None else None
     if why:
         ap.error(why)
     if args.apply and args.uninstall:
