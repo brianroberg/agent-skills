@@ -219,13 +219,24 @@ def token_from_stdin(path: str) -> str:
     return token
 
 
-def save_token(path: str, token: str) -> None:
+def check_saved_token_file(args) -> None:
+    """A token file already there is the one the job will read: it must pass the job's own check
+    (a file you own, mode 0600 or tighter) before anything is installed."""
+    if os.path.exists(args.token_file):
+        token, why = up.read_token(args)
+        if token is None:
+            raise Failed("%s; nothing installed" % why)
+
+
+def save_token(path: str, token: str) -> bool:
+    """Write the token to path, mode 0600, unless it is already there. True when it wrote."""
     if os.path.exists(path):  # token_from_stdin found the same token there
-        return
+        return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="ascii") as fh:
         fh.write(token + "\n")
+    return True
 
 
 def test_post(args, token: str) -> str:
@@ -267,6 +278,7 @@ def apply(args) -> None:
     p = paths(args)
     if args.token_stdin:
         token = token_from_stdin(args.token_file)
+        check_saved_token_file(args)
     else:
         token, why = up.read_token(args)
         if token is None:
@@ -274,8 +286,7 @@ def apply(args) -> None:
     for d in (args.outbox, args.data_dir, os.path.dirname(p["log"]), os.path.dirname(p["plist"])):
         os.makedirs(d, exist_ok=True)
     print("test post: 201, stored as %s" % test_post(args, token))
-    if args.token_stdin:
-        save_token(args.token_file, token)
+    if args.token_stdin and save_token(args.token_file, token):
         print("saved the token to %s, mode 0600" % args.token_file)
     tmp = p["plist"] + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:

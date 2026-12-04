@@ -373,6 +373,28 @@ def test_a_token_typed_at_a_terminal_is_asked_for_without_echo(tmp_path, monkeyp
     assert asked and "token" in asked[0].lower()
 
 
+def test_token_stdin_with_an_existing_file_open_to_others_is_refused_before_the_test_post(rig):
+    # review R2I1 (a regression from I4): the same token in a 0644 file skipped read_token's mode
+    # check, so the install succeeded and the job then refused the file every hour
+    tf = rig.home / "receiver-token"
+    tf.write_text(TOKEN + "\n")
+    tf.chmod(0o644)
+    d = rig.digest("--token-file", str(tf), "--token-stdin")
+    r = rig.run("--token-file", str(tf), "--token-stdin", "--apply", "--expect", d, stdin=TOKEN + "\n")
+    assert r.returncode == 3 and "0600" in r.stdout and "saved" not in r.stdout
+    assert not rig.plist.exists() and rig.receiver.requests == []
+
+
+def test_token_stdin_with_the_same_token_already_saved_says_nothing_was_saved(rig):
+    tf = rig.home / "receiver-token"
+    tf.write_text(TOKEN + "\n")
+    tf.chmod(0o600)
+    d = rig.digest("--token-file", str(tf), "--token-stdin")
+    r = rig.run("--token-file", str(tf), "--token-stdin", "--apply", "--expect", d, stdin=TOKEN + "\n")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "saved the token" not in r.stdout and TOKEN not in r.stdout + r.stderr
+
+
 def test_token_stdin_needs_a_token_file(rig):
     assert rig.run("--token-stdin").returncode == 2
 
