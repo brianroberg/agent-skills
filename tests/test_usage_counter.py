@@ -445,6 +445,15 @@ def test_a_resumed_session_copying_a_message_writes_it_once_from_the_original(en
     assert msgs["msg_dup"]["session_id"] == SID and msgs["msg_dup"]["request_sent_ts"] == ts(0)
 
 
+def test_the_copy_whose_request_ref_resolves_in_its_own_file_wins_over_time_and_path(env):
+    # review C4: the linked copy sorts after the other on both tie-breaks, so only the rule picks it
+    write(env.transcript(), [assistant("msg_dup", 1, "r-1")])  # SID...1: earlier time, earlier path
+    write(env.transcript(name=SID2), [api_request("r-1", 2), assistant("msg_dup", 3, "r-1", sid=SID2)])
+    assert env.run()[0] == 0
+    (msg,) = env.kind("message")
+    assert msg["session_id"] == SID2 and msg["request_sent_ts"] == ts(2)
+
+
 def test_a_copy_waits_while_the_original_is_not_settled(env):
     env.now = T0 + dt.timedelta(minutes=10)
     write(env.transcript(), [api_request("r-1", 0), assistant("msg_dup", 1, "r-1")])
