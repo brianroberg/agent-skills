@@ -349,7 +349,9 @@ def test_a_run_that_finds_the_lock_held_does_nothing(rig):
 HTTP_OK = ["http://127.0.0.1:8080", "http://localhost:9", "http://[::1]:9", "http://docker-3.tail1234.ts.net:8000",
            "http://100.64.0.1:8000", "http://100.127.255.254/", "https://example.com/ledger"]
 HTTP_REFUSED = ["http://example.com", "http://192.168.1.10:8000", "http://100.128.0.1", "http://100.63.255.255",
-                "http://10.0.0.1", "http://evil-ts.net", "http://ts.net.example.com", "http://u@example.com"]
+                "http://10.0.0.1", "http://evil-ts.net", "http://ts.net.example.com", "http://u@example.com",
+                # round-2 finding R2P1: urlsplit raises on these; the scripts must still exit 2
+                "http://[100.64.0.1", "http://100.64.0.1]", "https://[::1"]
 
 
 @pytest.mark.parametrize("url", HTTP_OK)

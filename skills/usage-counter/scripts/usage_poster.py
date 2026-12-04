@@ -89,10 +89,14 @@ def receiver_problem(url: str) -> str | None:
     name (``*.ts.net``) or a tailnet address (100.64.0.0/10), where WireGuard or the host carries it."""
     if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):
         return "--receiver must be an http:// or https:// URL"
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = (parts.hostname or "").lower()
+        parts.port  # urlsplit checks the port only when it is read: an invalid one raises here
+    except ValueError:  # an unbalanced bracket, an invalid port or host, or NFKC trouble
+        return "--receiver must be an http:// or https:// URL that can be parsed"
     if parts.scheme == "https":
         return None
-    host = (parts.hostname or "").lower()
     if not parts.username and parts.password is None:
         if host == "localhost" or host.endswith(".ts.net"):
             return None
