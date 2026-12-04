@@ -188,11 +188,28 @@ def format_tables():
     return out
 
 
+def format_columns():
+    """{kind: {field: (type, nullable)}} from the same tables, type written as the code names it."""
+    text = FORMAT.read_text()
+    out = {}
+    for m in re.finditer(r"^### (\w+).*?\n(.*?)(?=^#{2,3} |\Z)", text, re.S | re.M):
+        rows = re.findall(r"^\| (\w+) \| ([a-z ]+?) \| (yes|no) \|", m.group(2), re.M)
+        out[m.group(1)] = {f: (t.replace(" ", "_"), null == "yes") for f, t, null in rows}
+    return out
+
+
 def test_format_md_and_the_allow_list_name_the_same_fields(mod):
     tables = format_tables()
     assert set(tables) == {"header", "message", "unanswered_request", "counter_run", "reading"}
     for kind, fields in tables.items():
         assert list(mod.ALLOWED[kind]) == fields, kind
+
+
+def test_format_md_and_the_allow_list_give_each_field_the_same_type_and_null_rule(mod):
+    # review C5: FORMAT.md says the two "cannot drift apart silently"; names alone did not show it
+    columns = format_columns()
+    for kind, spec in mod.ALLOWED.items():
+        assert columns[kind] == spec, kind
 
 
 # ── it runs on the Mac's system Python 3.9 with no install (checked statically here) ──

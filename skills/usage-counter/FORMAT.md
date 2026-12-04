@@ -4,8 +4,10 @@ The contract between the producers that read usage on a machine (the usage count
 status-line logger, here) and the ledger's ingester in the assistant workspace
 (`scripts/usage-ledger/`). Design: `docs/superpowers/specs/2026-12-03-usage-calibration-design.md`
 in the workspace. `tests/test_usage_counter.py` checks that the counter's allow-list
-(`ALLOWED` in `scripts/usage_counter.py`) names exactly the fields in the tables below, so
-this file and the code cannot drift apart silently.
+(`ALLOWED` in `scripts/usage_counter.py`) names exactly the fields in the tables below, in
+order, with the same type and null rule, so those cannot drift apart silently. The bounds in
+the notes column (`counter_version` 1 or more, `part` up to `parts`, and the like) are not
+part of that check.
 
 ## The allow-list rule
 
