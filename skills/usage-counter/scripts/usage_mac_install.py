@@ -16,9 +16,10 @@ exists (``security`` without ``-w``, which never reads the secret).
 is still the same, then:
 
 1. reads the token (the keychain item ``usage-receiver``/``<machine>``, or ``--token-file``; with
-   ``--token-stdin`` it first saves the token given on stdin to that file, mode 0600);
+   ``--token-stdin``, the token given on stdin);
 2. posts a test file, a header line with no records, and requires a 201 for exactly those bytes,
-   stored under ``<machine>/`` (so the token is this machine's);
+   stored under ``<machine>/`` (so the token is this machine's); a token from ``--token-stdin`` is
+   saved to ``--token-file``, mode 0600, only then;
 3. writes the plist to ``~/Library/LaunchAgents/local.usage-ledger.poster.plist``;
 4. ``launchctl bootout`` of any earlier copy, ``launchctl bootstrap gui/<uid>`` (up to three
    tries a second apart, since bootout can return before launchd has let the old copy go), and
@@ -181,7 +182,8 @@ def warnings(args) -> list:
 # ---------------------------------------------------------------- apply
 
 
-def save_token_from_stdin(path: str) -> None:
+def token_from_stdin(path: str) -> str:
+    """The token given on stdin, checked, and not yet saved: it is saved once the test post takes it."""
     token = sys.stdin.readline().strip()
     why = up.token_problem(token)
     if why:
@@ -191,6 +193,11 @@ def save_token_from_stdin(path: str) -> None:
             same = fh.read().strip() == token
         if not same:
             raise Failed("%s already holds a different token; it is left as it is" % path)
+    return token
+
+
+def save_token(path: str, token: str) -> None:
+    if os.path.exists(path):  # token_from_stdin found the same token there
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -236,13 +243,17 @@ def launchctl(args, *argv) -> int:
 def apply(args) -> None:
     p = paths(args)
     if args.token_stdin:
-        save_token_from_stdin(args.token_file)
-    token, why = up.read_token(args)
-    if token is None:
-        raise Failed("no token: %s; nothing installed" % why)
+        token = token_from_stdin(args.token_file)
+    else:
+        token, why = up.read_token(args)
+        if token is None:
+            raise Failed("no token: %s; nothing installed" % why)
     for d in (args.outbox, args.data_dir, os.path.dirname(p["log"]), os.path.dirname(p["plist"])):
         os.makedirs(d, exist_ok=True)
     print("test post: 201, stored as %s" % test_post(args, token))
+    if args.token_stdin:
+        save_token(args.token_file, token)
+        print("saved the token to %s, mode 0600" % args.token_file)
     tmp = p["plist"] + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(plist_text(args, p))

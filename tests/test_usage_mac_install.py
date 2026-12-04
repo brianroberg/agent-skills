@@ -281,6 +281,19 @@ def test_a_token_from_stdin_never_replaces_a_different_saved_one(rig):
     assert tf.read_text().startswith("synthetic-other-token-") and not rig.plist.exists() and not rig.receiver.requests
 
 
+def test_a_token_from_stdin_is_saved_only_once_the_test_post_takes_it(rig):
+    # review I4: a wrong token used to be saved before the test post, and its 401 then left a file
+    # that refused the right token on the next try
+    tf = rig.home / "receiver-token"
+    d = rig.digest("--token-file", str(tf), "--token-stdin")
+    wrong = "synthetic-wrong-token-" + "a" * 30
+    r = rig.run("--token-file", str(tf), "--token-stdin", "--apply", "--expect", d, stdin=wrong + "\n")
+    assert r.returncode == 3 and "401" in r.stdout and not tf.exists() and not rig.plist.exists()
+    r = rig.run("--token-file", str(tf), "--token-stdin", "--apply", "--expect", d, stdin=TOKEN + "\n")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert tf.read_text() == TOKEN + "\n" and (tf.stat().st_mode & 0o777) == 0o600
+
+
 def test_token_stdin_needs_a_token_file(rig):
     assert rig.run("--token-stdin").returncode == 2
 
