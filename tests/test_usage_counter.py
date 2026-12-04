@@ -424,6 +424,14 @@ def test_an_old_request_with_no_response_is_an_unanswered_request(env):
     assert env.kind("counter_run")[0]["unanswered_emitted"] == 1
 
 
+def test_an_unanswered_request_copied_into_two_transcripts_is_written_once(env):
+    # review C10: a resumed session copies the api-request line too
+    write(env.transcript(), [api_request("r-lost", 0)])
+    write(env.transcript(name=SID2), [api_request("r-lost", 0, sid=SID2)])
+    assert env.run()[0] == 0
+    assert [u["request_id"] for u in env.kind("unanswered_request")] == ["r-lost"]
+
+
 def test_a_request_answered_in_another_transcript_is_not_unanswered(env):
     write(env.transcript(), [api_request("r-1", 0)])
     write(env.transcript(name=SID2), [assistant("msg_1", 1, "r-1", sid=SID2)])
