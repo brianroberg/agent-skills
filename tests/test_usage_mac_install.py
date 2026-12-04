@@ -444,6 +444,23 @@ def test_uninstall_of_a_token_file_install_keeps_the_file_and_names_no_keychain_
     assert r.returncode == 0 and str(tf) in r.stdout and "keychain" not in r.stdout and tf.exists()
 
 
+@pytest.mark.parametrize("shape", ["truncated", "arguments an integer", "arguments a dict", "a true for a path"])
+def test_uninstall_boots_the_job_out_and_removes_a_malformed_plist(rig, shape):
+    # round-2 finding R2I2 (a regression from I6): a bad plist raised before bootout
+    rig.plist.parent.mkdir(parents=True)
+    good = {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", "-I", "/x/usage_poster.py", "--machine", MACHINE]}
+    if shape == "truncated":
+        rig.plist.write_bytes(plistlib.dumps(good)[:60])
+    else:
+        args = {"arguments an integer": 7, "arguments a dict": {"--outbox": "/x"},
+                "a true for a path": ["/usr/bin/python3", "--token-file", True]}[shape]
+        rig.plist.write_bytes(plistlib.dumps(dict(good, ProgramArguments=args)))
+    r = _uninstall_only(rig)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fakes.calls(rig.bin, "launchctl") == [f"bootout gui/{os.getuid()}/{LABEL}"] and not rig.plist.exists()
+    assert "True" not in r.stdout
+
+
 def test_uninstall_reports_the_bootout_exit_code(rig):
     fakes.fake_launchctl(rig.bin, fail_on="bootout")
     r = _uninstall_only(rig)

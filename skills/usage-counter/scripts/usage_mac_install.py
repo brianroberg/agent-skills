@@ -312,13 +312,16 @@ def apply(args) -> None:
 
 
 def installed_arguments(plist: str) -> dict:
-    """The job's --option values, as its plist names them; empty when there is no readable plist."""
+    """The job's --option values that are strings, as its plist names them; empty when the plist is
+    missing, unreadable or not the shape this installer writes. Uninstall goes on either way."""
     try:
         with open(plist, "rb") as fh:
             argv = plistlib.load(fh).get("ProgramArguments", [])
-    except (OSError, ValueError, AttributeError):
+        if not isinstance(argv, list):
+            return {}
+    except Exception:  # noqa: BLE001  a malformed plist (ExpatError, a wrong type) must not stop the uninstall
         return {}
-    return {a: argv[i + 1] for i, a in enumerate(argv[:-1]) if isinstance(a, str) and a.startswith("--")}
+    return {a: v for a, v in zip(argv, argv[1:]) if isinstance(a, str) and a.startswith("--") and isinstance(v, str)}
 
 
 def uninstall(args) -> None:
