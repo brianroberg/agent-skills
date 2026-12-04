@@ -422,6 +422,39 @@ def test_a_failed_roll_keeps_the_spool(rig):
     assert r.returncode == 3 and len(rig.spooled()) == 1
 
 
+def test_a_full_spool_takes_no_more_readings_while_the_roll_keeps_failing(mod, rig, monkeypatch, capsys):
+    # review L1: with the outbox unwritable, each run used to append a line and re-read the whole spool
+    monkeypatch.setattr(mod, "MAX_SPOOL_BYTES", 4000)
+    rig.outbox.parent.mkdir(exist_ok=True)
+    rig.outbox.write_text("a file where the outbox should be")
+    sizes = []
+    for i in range(12):
+        assert rig.call(mod, status_input(), "--roll-records", "1", now=NOW_MS + i)[0] == 0
+        sizes.append(rig.spool.stat().st_size)
+    assert max(sizes) <= 4000 and sizes[-1] == sizes[-2]
+    assert "the spool is full" in capsys.readouterr().err
+
+
+def test_a_full_spool_takes_the_reading_once_the_roll_succeeds(mod, rig, monkeypatch):
+    monkeypatch.setattr(mod, "MAX_SPOOL_BYTES", 4000)
+    rig.outbox.parent.mkdir(exist_ok=True)
+    rig.outbox.write_text("a file where the outbox should be")
+    for i in range(12):
+        rig.call(mod, status_input(), "--roll-records", "1", now=NOW_MS + i)
+    rig.outbox.unlink()
+    assert rig.call(mod, status_input(), "--roll-records", "1", now=NOW_MS + 99)[0] == 0
+    assert '"2026-12-03T14:23:05.222Z"' in rig.everything_written()  # this run's reading is kept
+    assert rig.files()
+
+
+def test_a_failed_roll_says_the_reading_was_spooled(mod, rig, capsys):
+    rig.outbox.parent.mkdir(exist_ok=True)
+    rig.outbox.write_text("a file where the outbox should be")
+    assert rig.call(mod, status_input(), "--roll-records", "1")[0] == 0
+    err = capsys.readouterr().err
+    assert "spooled" in err and "not logged" not in err and len(rig.spooled()) == 1
+
+
 def test_a_large_spool_is_split_into_parts_under_the_format_caps(mod, rig, monkeypatch):
     monkeypatch.setattr(mod.uc, "MAX_RECORDS", 2)
     for k in range(5):

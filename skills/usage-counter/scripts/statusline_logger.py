@@ -42,6 +42,7 @@ ROLL_RECORDS = 500
 LOCK_WAIT_SECONDS = 0.05
 FLUSH_LOCK_WAIT_SECONDS = 10.0
 MAX_INPUT_BYTES = 1024 * 1024
+MAX_SPOOL_BYTES = 1024 * 1024  # past this a run appends nothing, so a run reads a bounded spool
 MAX_FABLE_FILE_BYTES = 4096
 SEP = " · "
 
@@ -305,9 +306,23 @@ def _open_spool(path: str) -> int:
     return os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
 
 
+class SpoolFull(Exception):
+    """The spool is at MAX_SPOOL_BYTES and could not be rolled: this run's reading is not logged."""
+
+
+class RollFailed(Exception):
+    """This run's reading is in the spool, but rolling the spool into the outbox failed."""
+
+
+def _append(fd, line: bytes) -> None:
+    if os.write(fd, line) != len(line):  # one write of the whole line
+        raise OSError("a short write to the spool")
+
+
 def log_reading(args, data, now: int) -> None:
-    """Append this run's reading to the spool, and roll the spool when it is due. Raises on any
-    failure; the caller swallows it."""
+    """Append this run's reading to the spool, and roll the spool when it is due. A spool at
+    MAX_SPOOL_BYTES (the outbox has kept failing) is rolled first and takes the reading only if
+    that works, so a run never reads more than that. Raises on any failure; the caller swallows it."""
     rec = reading_record(data, now)
     if rec is None or uc.check_record(rec):
         return
@@ -316,11 +331,20 @@ def log_reading(args, data, now: int) -> None:
     try:
         if not _lock(fd, LOCK_WAIT_SECONDS):
             return
-        if os.write(fd, line) != len(line):  # one write of the whole line
-            raise OSError("a short write to the spool")
+        if os.fstat(fd).st_size + len(line) > MAX_SPOOL_BYTES:
+            try:
+                _roll(fd, _read_all(fd), args.machine, args.outbox, now)
+            except OSError as e:
+                raise SpoolFull(e.__class__.__name__) from e
+            _append(fd, line)
+            return
+        _append(fd, line)
         raw = _read_all(fd)
         if _due(raw, now, args.roll_seconds, args.roll_records):
-            _roll(fd, raw, args.machine, args.outbox, now)
+            try:
+                _roll(fd, raw, args.machine, args.outbox, now)
+            except OSError as e:
+                raise RollFailed(e.__class__.__name__) from e
     finally:
         os.close(fd)
 
@@ -413,6 +437,11 @@ def main(argv=None, stdin=None, now_ms=None, out=None) -> int:
     if args is not None:
         try:
             log_reading(args, data, now)
+        except SpoolFull as e:
+            print("statusline-logger: reading not logged, the spool is full and the outbox could not be written: %s"
+                  % e, file=sys.stderr)
+        except RollFailed as e:
+            print("statusline-logger: reading spooled, but the outbox could not be written: %s" % e, file=sys.stderr)
         except Exception as e:  # noqa: BLE001  logging must never break the status line
             print("statusline-logger: reading not logged: %s" % e.__class__.__name__, file=sys.stderr)
     return 0
