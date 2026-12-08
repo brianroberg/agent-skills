@@ -150,6 +150,15 @@ def test_answers_from_in_front_of_the_route_have_rows_without_a_code():
     assert ("404", None) in rows
 
 
+def test_the_401_row_names_the_off_mode_cause():
+    """In `off` mode the route answers 401 to a correct token too (review R3; email-agent
+    `test_off_mode_is_refused_with_or_without_a_token`), so "check the token" is not the
+    only cause the row may give."""
+    rows = [line for line in section(_skill(), STATUS_SECTION).splitlines() if line.startswith("| `401` |")]
+    assert len(rows) == 1
+    assert "`EMAIL_AGENT_AUTH=off`" in rows[0]
+
+
 # ── the response fields ──
 
 

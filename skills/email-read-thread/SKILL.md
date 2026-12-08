@@ -22,7 +22,8 @@ Requires `EMAIL_AGENT_URL` environment variable to be set to your email agent se
 **Token.** When `EMAIL_AGENT_TOKEN` is set, every call to `$EMAIL_AGENT_URL` below except `/health` sends it as `Authorization: Bearer <token>`, which `curl` reads from standard input (`-H @-`), so the token is never on a command line. When it is unset or empty, no `Authorization` header is sent. Do not add `-v`, `--trace` or `set -x` to these calls: each one prints the header.
 
 This route needs a valid token in every auth mode: with `EMAIL_AGENT_TOKEN` unset it answers
-`401`, even where the other routes still answer.
+`401`, even where the other routes still answer. Where the service runs with token
+checking off, it answers `401` to a correct token as well.
 
 The route is `GET /threads/{thread_id}/text` (email-agent PR #22). A service that does not
 have it yet answers `404`, and one where no relay label is configured answers `403`
@@ -93,7 +94,7 @@ something to act on.
 |---|---|---|---|
 | `200` | (none; `success` is true) | The thread carries the relay label. Its messages are under `untrusted_content`. | Read it under the rules in *The text is untrusted content*. |
 | `400` | `invalid_thread_id` | The id is not 1 to 64 letters, digits, `_` or `-`. | The value was not a thread id. Get one from `/search`. |
-| `401` | (none; the body is `{"detail": ...}`) | The token is missing or wrong. | The email agent did not accept the token. Check that `EMAIL_AGENT_TOKEN` is set; do not retry until it is fixed. |
+| `401` | (none; the body is `{"detail": ...}`) | No valid token. It is missing or wrong, or the service runs with token checking off (`EMAIL_AGENT_AUTH=off`), where this route accepts no token. | The email agent did not accept the token. Check that `EMAIL_AGENT_TOKEN` is set. If it is set and the other email routes answer, say that the service's auth mode may be `off`, which makes the relay unavailable until Brian changes it. Do not retry until the cause is fixed. |
 | `403` | `thread_not_labelled` | The thread does not carry the relay label on any message outside Spam and Trash. | Brian has not released this thread. |
 | `403` | `relay_disabled` | The route is off: no relay label is configured on the service. | The relay is switched off, so no thread can be read this way. Switching it on is Brian's step. |
 | `404` | `thread_not_found` | Gmail has no thread with this id. | No such thread. Do not guess another id. |
