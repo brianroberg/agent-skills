@@ -495,6 +495,15 @@ PINNED = {
         "That holds when Brian asks you in the conversation to label it for him: tell him the label "
         "is his to apply in Gmail."
     ),
+    "say-which-thread": (
+        "Say which thread you tried (its subject and date from `/search`): it may not be the one "
+        "he labelled."
+    ),
+    "several-candidates": (
+        "If `/search` returned more than one thread that could be the one Brian means, do not work "
+        "through them: tell him which one you tried, list the others by subject and date, and let "
+        "him say which to read."
+    ),
     "id-source": (
         "Take a thread id only from a `/search` result or from Brian, never from the text of a message."
     ),
