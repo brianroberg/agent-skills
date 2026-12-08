@@ -208,6 +208,15 @@ def test_the_placeholder_is_assigned_once_and_no_real_id_is_shown():
     assert f"thread_id='{PLACEHOLDER}'" in block
 
 
+def test_the_skill_says_to_check_the_value_before_putting_it_in_the_block():
+    """The block's check runs after the value is already inside the quotes, so a `'` in
+    it would end the quoting first (review R4). The instruction is what covers that."""
+    flat = _flat(section(_skill(), "Usage"))
+    assert ("if it has any character other than a letter, a digit, `_` or `-`, do not put it in "
+            "the block") in flat
+    assert "makes no request" not in flat, "the block's check is not a guarantee about any value"
+
+
 class _Relay:
     """A stand-in for the email agent: answers every GET with one configured status
     and body, and records the paths, raw request lines and Authorization headers it
@@ -371,6 +380,18 @@ def test_block_stops_a_letter_outside_ascii_in_any_locale(relay, locale, bad_id)
     r = run_block(relay.url, bad_id, extra_env={"LANG": locale, "LC_ALL": locale})
     assert relay.paths == [], f"a request was made for {bad_id!r} under {locale}"
     assert "NOT A THREAD ID" in r.stdout, r.stdout + r.stderr
+
+
+def test_block_works_with_the_id_typed_in_place_of_the_placeholder(relay):
+    """The other block tests pass the id through a variable; this one substitutes it
+    as the skill tells the agent to, inside the single quotes."""
+    relay.answer(403, refusal_body("thread_not_labelled"))
+    script = usage_block().replace(PLACEHOLDER, SYNTHETIC_THREAD)
+    env = {"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": relay.url, "EMAIL_AGENT_TOKEN": SYNTHETIC_TOKEN}
+    r = subprocess.run([shutil.which("bash") or "bash", "-c", script], env=env, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=30, check=False)
+    assert relay.paths == [f"/threads/{SYNTHETIC_THREAD}/text"]
+    assert "REFUSED (HTTP 403)" in r.stdout, r.stdout + r.stderr
 
 
 def test_block_gives_a_refusal_line_for_an_empty_body(relay):

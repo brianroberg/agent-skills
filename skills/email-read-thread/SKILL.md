@@ -71,8 +71,11 @@ else
 fi
 ```
 
-Replace `THREAD_ID_HERE` with the thread id, inside the single quotes. The block checks the
-id's shape itself, so a value with a `/`, a `?` or a space in it makes no request.
+Replace `THREAD_ID_HERE` with the thread id, inside the single quotes. Look at the value
+first: if it has any character other than a letter, a digit, `_` or `-`, do not put it in
+the block; it is not a thread id. The block checks the shape again, as a second line
+behind you: its check runs on a value that is already inside the quotes, so it does not
+cover a value containing a `'`.
 
 ## Reading the answer: the status first
 
