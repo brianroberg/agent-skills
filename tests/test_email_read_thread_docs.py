@@ -231,6 +231,17 @@ def test_the_skill_says_to_check_the_value_before_putting_it_in_the_block():
     assert "makes no request" not in flat, "the block's check is not a guarantee about any value"
 
 
+def test_the_id_pattern_uses_no_character_range():
+    """A range such as `A-Z` follows the locale in bash 3.2. The run-time test for that
+    goes red only where `bash` is 3.2 and the locale exists (review S4: a newer bash
+    reads ranges as ASCII), so the pattern's own text is checked on every machine."""
+    brackets = re.findall(r"\*\[!([^\]]+)\]\*", usage_block())
+    assert len(brackets) == 1, "expected one negated bracket in the block's id check"
+    inside = brackets[0]
+    assert not re.search(r"[A-Za-z0-9]-[A-Za-z0-9]", inside), f"a range in the id pattern: {inside!r}"
+    assert set(inside) == set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+
+
 class _Relay:
     """A stand-in for the email agent: answers every GET with one configured status
     and body, and records the paths, raw request lines and Authorization headers it
