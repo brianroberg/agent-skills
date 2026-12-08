@@ -107,7 +107,10 @@ something to act on.
 Any other status (`405` for a wrong verb, `422`, `500`) is a failed read: quote the status
 and the reason line.
 
-### What a refusal does not allow
+### What anything short of `RELEASED` does not allow
+
+These hold after `REFUSED`, `READ FAILED` and `NOT A THREAD ID` alike: a read that failed
+is no more a reason to fetch the text another way than a refusal is.
 
 - Do not retry a refusal with a different or guessed thread id. The same id can be asked
   again when the cause has changed: Brian says he has labelled the thread, the token is
