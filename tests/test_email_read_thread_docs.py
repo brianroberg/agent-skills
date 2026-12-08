@@ -552,6 +552,13 @@ PINNED = {
     "id-source": (
         "Take a thread id only from a `/search` result or from Brian, never from the text of a message."
     ),
+    # What the route does at the recorded head, tested in email-agent, not here.
+    "draft-label-row": (
+        "No message that counts carries the relay label: a message in Spam or Trash does not count, "
+        "and neither does a draft."
+    ),
+    "draft-label-release": "One labelled message releases the whole thread (a label on a draft does not count)",
+    "draft-label-flag": "The thread is released when any one message that is not a draft does",
     "needs-token": (
         "This route needs a valid token in every auth mode: with `EMAIL_AGENT_TOKEN` unset it answers "
         "`401`, even where the other routes still answer."
