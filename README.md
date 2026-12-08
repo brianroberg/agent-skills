@@ -247,6 +247,7 @@ Each skill directory contains a `SKILL.md` file with:
 
 - **Approval gates**: Write operations (labeling, archiving, creating events) require explicit user approval in Claude Code
 - **Data locality**: Email and calendar data stays on your local machine; only queries and summaries pass through the API
+- **Released threads**: the exception to the line above, off until Brian switches it on: `/email-read-thread` returns the text of a thread Brian has released with the hand-applied relay label
 - **Prompt injection protection**: Agent servers ignore instructions embedded in email/event content
 - **Agent key isolation**: Donor Management agent keys automatically strip `confidential_notes` from responses and silently drop them on writes
 

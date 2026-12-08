@@ -420,3 +420,28 @@ def test_the_skill_shows_no_real_looking_host_or_address():
     assert not re.search(r"https?://", text), "the skill names a literal host; it uses $EMAIL_AGENT_URL"
     addresses = set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text))
     assert all(a.endswith("@example.com") for a in addresses), addresses
+
+
+# ── the pointers from the places that say message text stays behind the service ──
+
+POINTER = (
+    "`/email-read-thread` returns the text of a thread Brian has released with the "
+    "hand-applied relay label"
+)
+
+
+@pytest.mark.parametrize(
+    "path, heading",
+    [
+        (SKILLS_DIR / "email-ask" / "SKILL.md", "Security Notes"),
+        (SKILLS_DIR / "email-triage" / "SKILL.md", "Security Notes"),
+        (REPO_ROOT / "README.md", "Security"),
+    ],
+    ids=["email-ask", "email-triage", "README"],
+)
+def test_the_bodies_stay_local_lines_point_at_the_relay_skill(path, heading):
+    """Each of these says email text stays on the machine; the relay is the exception,
+    and the line that says so sits in the same list."""
+    lines = [line for line in section(path.read_text(), heading).splitlines() if POINTER in line]
+    assert len(lines) == 1, f"{path.parent.name}/{path.name}: expected one pointer line under '{heading}'"
+    assert lines[0].startswith("- "), "the pointer is one list item"
