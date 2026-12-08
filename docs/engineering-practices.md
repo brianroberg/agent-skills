@@ -99,11 +99,19 @@ money or external communication. The procedure, with the exact commands, is the
 
 ## 8. Labels on every PR
 
-Two labels, so the PR list answers "has this been checked" without opening it:
+A status label and a depth label, so the PR list answers "has this been checked" without
+opening it:
 
-- Status, always: `reviewed:adversarial` (review ran, findings resolved; fix-only commits
-  do not demote it), `reviewed:partial` (findings open or substantial new work since), or
-  `reviewed:none`.
+- Status, exactly one, from not ready to ready (Brian, 2026-12-08): `reviewed:none` (a review
+  is owed and has not run), `reviewed:partial` (some review ran; a round the rules call for
+  has not), `reviewed:findings-open` (a confirmed important or minor finding is unfixed and
+  listed in the PR; it outranks the two after it), `reviewed:important-fixes-unreviewed` and
+  `reviewed:minor-fixes-unreviewed` (the rounds are done; fixes for important findings, or
+  only for minor ones, are unreviewed), `reviewed:complete` (the last review's fixes are
+  reviewed, or needed no review; nits may remain). A PR that by §7 gets no review carries
+  `no-review-needed` and no depth label. Severity is the verifier's, from the review record,
+  not the author's. Whether unreviewed fixes changed behaviour goes in the PR body.
+  `reviewed:adversarial` is history on old PRs and reads as `reviewed:complete`.
 - Depth, when a review ran: `review:<model>-<level>` (`review:fable-high`,
   `review:opus-medium`, …), recording what actually ran; never silently downgrade.
 
