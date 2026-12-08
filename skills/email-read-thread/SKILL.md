@@ -88,8 +88,9 @@ with it). Thread text follows a `RELEASED` line and no other. `REFUSED`, `READ F
 existing unless the row below says that.
 
 An answer from the route itself is `{success, thread_id, relay_label_id, untrusted_content,
-refusal, error}`; the rows below whose body is `{"detail": ...}` come from in front of the
-route and have that key alone. `relay_label_id` is the configured label's Gmail id, or null
+refusal, error}`; the rows below whose body is `{"detail": ...}` have that key
+alone (the `404` and `503` ones come from in front of the route; a `401` comes from in
+front of it or from the route itself). `relay_label_id` is the configured label's Gmail id, or null
 when no label is in force (`relay_disabled`, `relay_misconfigured`); it is there for the
 record and is not something to act on.
 
