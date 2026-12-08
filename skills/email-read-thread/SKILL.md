@@ -42,7 +42,7 @@ When this skill is invoked with a thread id, run:
 ```bash
 thread_id='THREAD_ID_HERE'
 case "$thread_id" in
-    ''|*[!A-Za-z0-9_-]*) thread_id='' ;;
+    ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*) thread_id='' ;;
 esac
 if [ -z "$thread_id" ] || [ "${#thread_id}" -gt 64 ]; then
     echo "NOT A THREAD ID - no request was made (a thread id is 1 to 64 letters, digits, _ or -)"

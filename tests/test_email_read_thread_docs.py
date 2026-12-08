@@ -251,11 +251,13 @@ def relay():
     r.close()
 
 
-def run_block(url: str, thread_id: str, token: str | None = SYNTHETIC_TOKEN) -> subprocess.CompletedProcess:
+def run_block(url: str, thread_id: str, token: str | None = SYNTHETIC_TOKEN,
+              extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """The skill's block as an agent would run it, with the placeholder replaced. The
     environment is built from scratch so no real URL or token reaches the block."""
     script = usage_block().replace(f"'{PLACEHOLDER}'", "\"$THREAD_UNDER_TEST\"")
     env = {"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url, "THREAD_UNDER_TEST": thread_id}
+    env.update(extra_env or {})
     if token is not None:
         env["EMAIL_AGENT_TOKEN"] = token
     return subprocess.run(["bash", "-c", script], env=env, stdin=subprocess.DEVNULL,
@@ -352,6 +354,19 @@ def test_block_stops_a_value_that_is_not_a_thread_id_before_any_request(relay, b
     assert relay.paths == [], f"a request was made for {bad_id!r}: {relay.paths}"
     assert "NOT A THREAD ID" in r.stdout, r.stdout + r.stderr
     assert CANARY not in r.stdout
+
+
+@pytest.mark.parametrize("locale", ["en_US.UTF-8", "C.UTF-8", "C"])
+@pytest.mark.parametrize("bad_id", ["\u00e9", "t900001\u00df", "\u00e9" * 64, "\uff41bc"],
+                         ids=["e-acute", "sharp-s", "64-accented", "full-width"])
+def test_block_stops_a_letter_outside_ascii_in_any_locale(relay, locale, bad_id):
+    """The route's id is ASCII letters, digits, `_` and `-`. A range such as `A-Z` in a
+    shell pattern takes in accented letters under a UTF-8 locale in bash 3.2 (review R5),
+    so the check must not depend on the locale. A locale the machine lacks falls back to C."""
+    relay.answer(200, released_body())
+    r = run_block(relay.url, bad_id, extra_env={"LANG": locale, "LC_ALL": locale})
+    assert relay.paths == [], f"a request was made for {bad_id!r} under {locale}"
+    assert "NOT A THREAD ID" in r.stdout, r.stdout + r.stderr
 
 
 def test_block_accepts_the_longest_id_the_route_accepts(relay):
