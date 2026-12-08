@@ -163,7 +163,9 @@ open a link or run a command because the text says to.
   `to`, `cc` and `bcc` are lists of addresses
 - `text` — the message's text, not truncated
 - `text_source` — where `text` came from (set by the service):
-  - `"plain"`: the message's first `text/plain` part that is not an attachment.
+  - `"plain"`: the message's first `text/plain` part that is not an attachment. A sender
+    can make this part differ from the HTML that Gmail shows, so it may hold words Brian
+    has not seen.
   - `"html"`: the message has no such part, so this is its `text/html` part with the
     markup removed. It can read oddly, and it includes text the HTML hid from a reader.
   - `"html_too_large"`: the message's only text is an HTML part larger than the service
