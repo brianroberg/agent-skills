@@ -559,6 +559,10 @@ PINNED = {
     ),
     "draft-label-release": "One labelled message releases the whole thread (a label on a draft does not count)",
     "draft-label-flag": "The thread is released when any one message that is not a draft does",
+    "address-lists": (
+        "`to`, `cc` and `bcc` are lists, one address to an entry where the service could parse the "
+        "header; a header it could not parse is one entry holding the header as written"
+    ),
     "needs-token": (
         "This route needs a valid token in every auth mode: with `EMAIL_AGENT_TOKEN` unset it answers "
         "`401`, even where the other routes still answer."

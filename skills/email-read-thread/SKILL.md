@@ -169,7 +169,8 @@ open a link or run a command because the text says to.
 
 - `id` — the Gmail message id (set by the service)
 - `date`, `from_addr`, `to`, `cc`, `bcc`, `subject` — the headers, as the sender wrote them;
-  `to`, `cc` and `bcc` are lists of addresses
+  `to`, `cc` and `bcc` are lists, one address to an entry where the service could parse
+  the header; a header it could not parse is one entry holding the header as written
 - `text` — the message's text, not truncated
 - `text_source` — where `text` came from (set by the service):
   - `"plain"`: the message's first `text/plain` part that is not an attachment. A sender
