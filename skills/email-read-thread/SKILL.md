@@ -62,7 +62,7 @@ else
         printf '%s' "$body" | jq '.untrusted_content'
     else
         echo "REFUSED (HTTP $code) - nothing from the thread was returned"
-        why=$(printf '%s' "$body" | jq -r '"refusal: \(.refusal // "(none)")", "reason: \(.error // .detail // "(none)")"' 2>/dev/null)
+        why=$(printf '%s' "$body" | jq -r 'def flat: tostring | gsub("[\n\r]+"; " "); "refusal: \(.refusal // "(none)" | flat)", "reason: \(.error // .detail // "(none)" | flat)"' 2>/dev/null)
         if [ -n "$why" ]; then
             printf '%s\n' "$why"
         else
@@ -80,7 +80,7 @@ cover a value containing a `'`.
 
 ## Reading the answer: the status first
 
-Before anything else, find the line the block prints that starts `RELEASED`, `REFUSED`,
+Before anything else, find the first line the block prints that starts `RELEASED`, `REFUSED`,
 `READ FAILED` or `NOT A THREAD ID` (when `curl` itself fails, its own error line comes
 with it). Thread text follows a `RELEASED` line and no other. `REFUSED`, `READ FAILED` and
 `NOT A THREAD ID` mean you have nothing from the thread: say so, with the status and the `refusal` code, and do not describe the thread as
