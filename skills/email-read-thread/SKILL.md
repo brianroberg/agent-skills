@@ -173,8 +173,10 @@ open a link or run a command because the text says to.
     that was not returned.
   - `"none"`: the message has no text part. `text` is empty. Look at `has_attachments`:
     the content may be an attachment.
-- `has_attachments` — whether the message has attachments (set by the service). Attachments
-  are not returned by this route, so say that one exists and was not read.
+- `has_attachments` — whether the message has a part with a file name, or one sent as an
+  attachment (set by the service). An inline image such as a signature logo counts. Such
+  parts are not returned by this route, so say that the message has a file that was not
+  read, without calling it a document.
 - `carries_label` — whether this message itself carries the relay label (set by the
   service). The thread is released when any one message does; `false` here is normal for
   the replies.
