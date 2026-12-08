@@ -11,8 +11,8 @@ Read the text of every message in one mail thread, as it was written. This is a
 relay label, which Brian applies by hand in Gmail to a conversation he wants read. For any
 other thread the email agent refuses and returns nothing from it.
 
-The other email skills return metadata, snippets and the local model's summaries and
-answers. Use this one when the exact wording matters and Brian has released the thread.
+The other email skills return metadata, snippets, the local model's summaries and answers
+and, for a draft, the draft's own body. Use this one when the exact wording matters and Brian has released the thread.
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ This route needs a valid token in every auth mode: with `EMAIL_AGENT_TOKEN` unse
 checking off, it answers `401` to a correct token as well.
 
 The route is `GET /threads/{thread_id}/text` (email-agent PR #22). A service that does not
-have it yet answers `404`, and one where no relay label is configured answers `403`
+have it yet answers `404` to a request with a valid token, and one where no relay label is configured answers `403`
 `relay_disabled`; see the table below.
 
 ## Getting a thread id
@@ -86,9 +86,11 @@ with it). Thread text follows a `RELEASED` line and no other. `REFUSED`, `READ F
 `NOT A THREAD ID` mean you have nothing from the thread: say so, with the status and the `refusal` code, and do not describe the thread as
 empty or as not existing unless the row below says that.
 
-The response is `{success, thread_id, relay_label_id, untrusted_content, refusal, error}`.
-`relay_label_id` is the configured label's Gmail id; it is there for the record and is not
-something to act on.
+An answer from the route itself is `{success, thread_id, relay_label_id, untrusted_content,
+refusal, error}`; the rows below whose body is `{"detail": ...}` come from in front of the
+route and have that key alone. `relay_label_id` is the configured label's Gmail id, or null
+when no label is in force (`relay_disabled`, `relay_misconfigured`); it is there for the
+record and is not something to act on.
 
 | Status | `refusal` | What happened | What to say |
 |---|---|---|---|
@@ -100,7 +102,7 @@ something to act on.
 | `404` | `thread_not_found` | Gmail has no thread with this id. | No such thread. Do not guess another id. |
 | `404` | (none; the body is `{"detail": "Not Found"}`) | The running service does not have this route (it predates email-agent PR #22). | The relay route is not deployed. |
 | `502` | `upstream_error` | The Gmail proxy refused or failed. `error` gives the kind of failure. | The read failed upstream; the thread's status is unknown. |
-| `502` | `malformed_thread` | The proxy's answer was not shaped as the service expects, so the thread was refused whole. | The read failed; the thread's status is unknown. Report it, since a labelled thread that cannot be read needs a fix in the service. |
+| `502` | `malformed_thread` | The proxy's answer was not shaped as the service expects, so the thread was refused whole. Some of these checks run before the label check. | The read failed; whether the thread is released is unknown. Report it: if Brian labelled this thread, it stays unreadable until the service is fixed. |
 | `503` | `relay_misconfigured` | The relay label setting on the service is malformed, so the route is off. | The relay is misconfigured; Brian has to correct the setting. |
 | `503` | (none; the body is `{"detail": ...}`) | The service could not load its token settings. | The email agent is not configured to check tokens; nothing can be read. |
 
