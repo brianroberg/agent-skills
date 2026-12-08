@@ -89,6 +89,9 @@ def test_the_recorded_spec_says_where_it_came_from():
     source = SPEC["x-recorded-from"]
     assert source["repository"] == "brianroberg/email-agent"
     assert re.fullmatch(r"[0-9a-f]{40}", source["commit"])
+    # The head of email-agent PR #22 the skill's text was last read against.
+    # Recording the fixture from a later head means changing this line too.
+    assert source["commit"] == "c20d39c52df4c25727c0d233940fa2fc64d52721"
 
 
 def test_the_two_places_the_spec_lists_refusal_codes_agree():

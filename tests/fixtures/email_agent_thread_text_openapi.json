@@ -268,7 +268,7 @@
     }
   },
   "x-recorded-from": {
-    "commit": "b936fffcd0c50f1edd061fd3e2bd50bc09b15323",
+    "commit": "c20d39c52df4c25727c0d233940fa2fc64d52721",
     "how": "email_server.app.openapi() at that commit, with no server started; this file keeps the one path and the three schemas it refers to",
     "pull_request": 22,
     "repository": "brianroberg/email-agent"
