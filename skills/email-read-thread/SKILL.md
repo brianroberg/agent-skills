@@ -16,7 +16,8 @@ answers. Use this one when the exact wording matters and Brian has released the 
 
 ## Prerequisites
 
-Requires `EMAIL_AGENT_URL` environment variable to be set to your email agent server.
+Requires `EMAIL_AGENT_URL` environment variable to be set to your email agent server, and
+`curl` and `jq` on the path.
 
 **Token.** When `EMAIL_AGENT_TOKEN` is set, every call to `$EMAIL_AGENT_URL` below except `/health` sends it as `Authorization: Bearer <token>`, which `curl` reads from standard input (`-H @-`), so the token is never on a command line. When it is unset or empty, no `Authorization` header is sent. Do not add `-v`, `--trace` or `set -x` to these calls: each one prints the header.
 
@@ -46,6 +47,8 @@ case "$thread_id" in
 esac
 if [ -z "$thread_id" ] || [ "${#thread_id}" -gt 64 ]; then
     echo "NOT A THREAD ID - no request was made (a thread id is 1 to 64 letters, digits, _ or -)"
+elif ! command -v jq >/dev/null 2>&1; then
+    echo "READ FAILED - jq is not installed, so the answer could not be read and no request was made"
 else
     resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 60 "${EMAIL_AGENT_URL%/}/threads/$thread_id/text" -w '\n%{http_code}')
     rc=$?
@@ -58,8 +61,12 @@ else
         printf '%s' "$body" | jq '.untrusted_content'
     else
         echo "REFUSED (HTTP $code) - nothing from the thread was returned"
-        printf '%s' "$body" | jq -r '"refusal: \(.refusal // "(none)")", "reason: \(.error // .detail // "(none)")"' 2>/dev/null \
-            || echo "refusal: (none; the body was not the expected JSON and is not shown)"
+        why=$(printf '%s' "$body" | jq -r '"refusal: \(.refusal // "(none)")", "reason: \(.error // .detail // "(none)")"' 2>/dev/null)
+        if [ -n "$why" ]; then
+            printf '%s\n' "$why"
+        else
+            echo "refusal: (none; the body was not the expected JSON and is not shown)"
+        fi
     fi
 fi
 ```
@@ -69,9 +76,10 @@ id's shape itself, so a value with a `/`, a `?` or a space in it makes no reques
 
 ## Reading the answer: the status first
 
-Read the first line the block prints before anything else. `RELEASED` is the one outcome
-with thread text under it. `REFUSED` and `READ FAILED` mean you have nothing from the
-thread: say so, with the status and the `refusal` code, and do not describe the thread as
+Before anything else, find the line the block prints that starts `RELEASED`, `REFUSED`,
+`READ FAILED` or `NOT A THREAD ID` (when `curl` itself fails, its own error line comes
+with it). Thread text follows a `RELEASED` line and no other. `REFUSED`, `READ FAILED` and
+`NOT A THREAD ID` mean you have nothing from the thread: say so, with the status and the `refusal` code, and do not describe the thread as
 empty or as not existing unless the row below says that.
 
 The response is `{success, thread_id, relay_label_id, untrusted_content, refusal, error}`.

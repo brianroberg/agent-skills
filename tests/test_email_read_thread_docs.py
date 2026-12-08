@@ -26,6 +26,7 @@ All ids, tokens and text here are synthetic.
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -263,7 +264,7 @@ def run_block(url: str, thread_id: str, token: str | None = SYNTHETIC_TOKEN,
     env.update(extra_env or {})
     if token is not None:
         env["EMAIL_AGENT_TOKEN"] = token
-    return subprocess.run(["bash", "-c", script], env=env, stdin=subprocess.DEVNULL,
+    return subprocess.run([shutil.which("bash") or "bash", "-c", script], env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, timeout=30, check=False)
 
 
@@ -370,6 +371,41 @@ def test_block_stops_a_letter_outside_ascii_in_any_locale(relay, locale, bad_id)
     r = run_block(relay.url, bad_id, extra_env={"LANG": locale, "LC_ALL": locale})
     assert relay.paths == [], f"a request was made for {bad_id!r} under {locale}"
     assert "NOT A THREAD ID" in r.stdout, r.stdout + r.stderr
+
+
+def test_block_gives_a_refusal_line_for_an_empty_body(relay):
+    relay.status, relay.body = 502, b""
+    r = run_block(relay.url, SYNTHETIC_THREAD)
+    assert "REFUSED (HTTP 502)" in r.stdout, r.stdout + r.stderr
+    assert "refusal: (none; the body was not the expected JSON" in r.stdout
+
+
+def test_block_does_not_print_a_200_body_that_is_not_json(relay):
+    relay.status, relay.body = 200, f"<html>{CANARY}</html>".encode()
+    r = run_block(relay.url, SYNTHETIC_THREAD)
+    assert "REFUSED (HTTP 200)" in r.stdout, r.stdout + r.stderr
+    assert "refusal: (none; the body was not the expected JSON" in r.stdout
+    assert CANARY not in r.stdout
+
+
+def test_block_reports_a_404_from_a_service_without_the_route(relay):
+    relay.answer(404, {"detail": "Not Found"})
+    r = run_block(relay.url, SYNTHETIC_THREAD)
+    assert "REFUSED (HTTP 404)" in r.stdout, r.stdout + r.stderr
+    assert "refusal: (none)" in r.stdout and "reason: Not Found" in r.stdout
+
+
+def test_block_makes_no_request_without_jq(relay, tmp_path):
+    """Without jq the block cannot tell a release from a refusal; it used to print a
+    released thread as REFUSED (review R9). It now stops before asking."""
+    curl = shutil.which("curl")
+    assert curl, "curl is needed for these tests"
+    (tmp_path / "curl").symlink_to(curl)
+    relay.answer(200, released_body())
+    r = run_block(relay.url, SYNTHETIC_THREAD, extra_env={"PATH": str(tmp_path)})
+    assert relay.paths == [], "a request was made although its answer could not be read"
+    assert "READ FAILED" in r.stdout and "jq" in r.stdout, r.stdout + r.stderr
+    assert "REFUSED" not in r.stdout and "RELEASED" not in r.stdout
 
 
 def test_block_asks_for_the_same_path_when_the_url_ends_in_a_slash(relay):
