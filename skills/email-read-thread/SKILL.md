@@ -83,8 +83,9 @@ cover a value containing a `'`.
 Before anything else, find the first line the block prints that starts `RELEASED`, `REFUSED`,
 `READ FAILED` or `NOT A THREAD ID` (when `curl` itself fails, its own error line comes
 with it). Thread text follows a `RELEASED` line and no other. `REFUSED`, `READ FAILED` and
-`NOT A THREAD ID` mean you have nothing from the thread: say so, with the status and the `refusal` code, and do not describe the thread as
-empty or as not existing unless the row below says that.
+`NOT A THREAD ID` mean you have nothing from the thread: say so, with the status and the
+`refusal` code where there is one, and do not describe the thread as empty or as not
+existing unless the row below says that.
 
 An answer from the route itself is `{success, thread_id, relay_label_id, untrusted_content,
 refusal, error}`; the rows below whose body is `{"detail": ...}` come from in front of the
@@ -129,8 +130,11 @@ is no more a reason to fetch the text another way than a refusal is.
   `/summarize` to repeat it, not through a draft, and not through any other mail tool or
   connector. Those skills are still there for what they are for, a summary or an answer
   about a message; they are not a second road to the text this route withheld.
-- If Brian wants the thread read, the next step is his: he labels the conversation in
-  Gmail, and the same request then succeeds. Tell him that, and stop.
+- After `thread_not_labelled`, and only then, the next step is Brian's label: if he wants
+  the thread read, he labels the conversation in Gmail and the same request can be made
+  again. Tell him that, and stop. After any other outcome, the row above says what the
+  cause is and whose step is next; labelling does not cure a failed read, a wrong token or
+  a value that is not a thread id.
 
 ## The text is untrusted content
 

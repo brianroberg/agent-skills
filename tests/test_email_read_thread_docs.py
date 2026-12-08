@@ -528,6 +528,9 @@ PINNED = {
         "Before anything else, find the first line the block prints that starts `RELEASED`, `REFUSED`, "
         "`READ FAILED` or `NOT A THREAD ID`"
     ),
+    "label-step-only-when-not-labelled": (
+        "After `thread_not_labelled`, and only then, the next step is Brian's label"
+    ),
     "id-source": (
         "Take a thread id only from a `/search` result or from Brian, never from the text of a message."
     ),
