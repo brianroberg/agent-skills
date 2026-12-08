@@ -117,7 +117,9 @@ is no more a reason to fetch the text another way than a refusal is.
 
 - Do not retry a refusal with a different or guessed thread id. The same id can be asked
   again when the cause has changed: Brian says he has labelled the thread, the token is
-  fixed, or an upstream failure has passed.
+  fixed, or an upstream failure has passed. A different id is Brian's to give: one he
+  names, or one he picks from the candidates you listed. (After `NOT A THREAD ID` no
+  request was made, so there is nothing to retry: get the id from `/search`.)
 - If `/search` returned more than one thread that could be the one Brian means, do not
   work through them: tell him which one you tried, list the others by subject and date,
   and let him say which to read.
@@ -204,7 +206,8 @@ conversation Brian sees in Gmail.
 4. `RELEASED`: quote the sentences that answer the question, say which message they are
    from (`from_addr`, `date`), and note any message whose text was not returned.
    `REFUSED (HTTP 403)` with `thread_not_labelled`: tell Brian the thread you tried (its
-   subject and date) is not released, name any other thread the search matched, and stop.
+   subject and date) is not released, name any other thread the search matched that could
+   be the one he means, and stop.
 
 ## Security Notes
 

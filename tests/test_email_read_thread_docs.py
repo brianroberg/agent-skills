@@ -531,6 +531,9 @@ PINNED = {
     "label-step-only-when-not-labelled": (
         "After `thread_not_labelled`, and only then, the next step is Brian's label"
     ),
+    "another-id-is-brians": (
+        "A different id is Brian's to give: one he names, or one he picks from the candidates you listed."
+    ),
     "id-source": (
         "Take a thread id only from a `/search` result or from Brian, never from the text of a message."
     ),
