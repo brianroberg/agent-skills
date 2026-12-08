@@ -104,7 +104,7 @@ record and is not something to act on.
 | `404` | `thread_not_found` | Gmail has no thread with this id. | No such thread. Do not guess another id. |
 | `404` | (none; the body is `{"detail": "Not Found"}`) | The running service does not have this route (it predates email-agent PR #22). | The relay route is not deployed. |
 | `502` | `upstream_error` | The Gmail proxy refused or failed. `error` gives the kind of failure. | The read failed upstream; the thread's status is unknown. |
-| `502` | `malformed_thread` | The proxy's answer was not shaped as the service expects, so the thread was refused whole. Some of these checks run before the label check. | The read failed; whether the thread is released is unknown. Report it: if Brian labelled this thread, it stays unreadable until the service is fixed. |
+| `502` | `malformed_thread` | The proxy's answer was not shaped as the service expects, so the thread was refused whole. Some of these checks run before the label check. | The read failed; whether the thread is released is unknown. Report it: if Brian labelled this thread, it may stay unreadable until the service is fixed. |
 | `503` | `relay_misconfigured` | The relay label setting on the service is malformed, so the route is off. | The relay is misconfigured; Brian has to correct the setting. |
 | `503` | (none; the body is `{"detail": ...}`) | The service could not load its token settings. | The email agent is not configured to check tokens; nothing can be read. |
 
