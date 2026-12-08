@@ -186,7 +186,7 @@ def test_the_call_is_a_get_of_the_route_with_the_status_kept():
     calls = [line for line in block.splitlines() if "EMAIL_AGENT_URL" in line]
     assert len(calls) == 1, "the block makes one call to the email agent"
     call = calls[0]
-    assert '"$EMAIL_AGENT_URL/threads/$thread_id/text"' in call
+    assert '"${EMAIL_AGENT_URL%/}/threads/$thread_id/text"' in call
     assert not re.search(r"-X\s|--request|\s-d\s|--data", call), "the route is a GET with no body"
     assert "%{http_code}" in call, "the call discards the HTTP status"
     assert not re.search(r"\|\s*jq", call), "the call pipes curl straight into jq"
@@ -209,18 +209,21 @@ def test_the_placeholder_is_assigned_once_and_no_real_id_is_shown():
 
 class _Relay:
     """A stand-in for the email agent: answers every GET with one configured status
-    and body, and records the paths and Authorization headers it was sent."""
+    and body, and records the paths, raw request lines and Authorization headers it
+    was sent. `http.server` folds a leading `//` in `path`; the request line keeps it."""
 
     def __init__(self):
         self.status = 200
         self.body = b"{}"
         self.paths: list[str] = []
+        self.request_lines: list[str] = []
         self.auth: list[list[str] | None] = []
         relay = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 relay.paths.append(self.path)
+                relay.request_lines.append(self.requestline)
                 relay.auth.append(self.headers.get_all("Authorization"))
                 self.send_response(relay.status)
                 self.send_header("Content-Type", "application/json")
@@ -367,6 +370,14 @@ def test_block_stops_a_letter_outside_ascii_in_any_locale(relay, locale, bad_id)
     r = run_block(relay.url, bad_id, extra_env={"LANG": locale, "LC_ALL": locale})
     assert relay.paths == [], f"a request was made for {bad_id!r} under {locale}"
     assert "NOT A THREAD ID" in r.stdout, r.stdout + r.stderr
+
+
+def test_block_asks_for_the_same_path_when_the_url_ends_in_a_slash(relay):
+    """With `EMAIL_AGENT_URL` ending in `/`, a plain join asks for `//threads/...`, which
+    the service answers 404 as an unknown path (review R8)."""
+    relay.answer(403, refusal_body("thread_not_labelled"))
+    run_block(relay.url + "/", SYNTHETIC_THREAD)
+    assert relay.request_lines == [f"GET /threads/{SYNTHETIC_THREAD}/text HTTP/1.1"]
 
 
 def test_block_accepts_the_longest_id_the_route_accepts(relay):

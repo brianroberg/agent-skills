@@ -47,7 +47,7 @@ esac
 if [ -z "$thread_id" ] || [ "${#thread_id}" -gt 64 ]; then
     echo "NOT A THREAD ID - no request was made (a thread id is 1 to 64 letters, digits, _ or -)"
 else
-    resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 60 "$EMAIL_AGENT_URL/threads/$thread_id/text" -w '\n%{http_code}')
+    resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 60 "${EMAIL_AGENT_URL%/}/threads/$thread_id/text" -w '\n%{http_code}')
     rc=$?
     code="${resp##*$'\n'}"
     body="${resp%$'\n'*}"
