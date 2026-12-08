@@ -18,6 +18,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 | Skill | Description | Access |
 |-------|-------------|--------|
 | `/email-ask` | Search, list, and ask questions about emails | Read-only |
+| `/email-read-thread` | Read the exact text of one thread Brian has released with the hand-applied relay label | Read-only |
 | `/email-label` | Apply labels to emails | Write (requires approval) |
 | `/email-archive` | Archive emails | Write (requires approval) |
 | `/email-mark-read` | Mark emails as read | Write (requires approval) |
@@ -222,6 +223,7 @@ agent-skills/
 │   ├── email-draft/
 │   ├── email-label/
 │   ├── email-mark-read/
+│   ├── email-read-thread/        # Exact text of a thread released by the relay label
 │   └── email-triage/
 ├── cmux/                         # cmux sidebar scripts (status line, hooks); see cmux/README.md
 │   └── tests/                    # Their bash suites, run by tests/test_cmux_scripts.py
