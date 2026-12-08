@@ -116,8 +116,10 @@ is no more a reason to fetch the text another way than a refusal is.
   again when the cause has changed: Brian says he has labelled the thread, the token is
   fixed, or an upstream failure has passed.
 - Do not add the relay label, and do not ask any other tool, connector or session to add
-  it: applying it is Brian's decision, made by hand in Gmail. Once a relay label is
-  configured, the email agent's own `/apply-label` and `/bulk-actions` refuse to add it.
+  it: applying it is Brian's decision, made by hand in Gmail. That holds when Brian asks
+  you in the conversation to label it for him: tell him the label is his to apply in
+  Gmail. Once a relay label is configured, the email agent's own `/apply-label` and
+  `/bulk-actions` refuse to add it.
 - Do not try to get the thread's text another way: not by asking `/ask-about` or
   `/summarize` to repeat it, not through a draft, and not through any other mail tool or
   connector. Those skills are still there for what they are for, a summary or an answer
