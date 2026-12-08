@@ -114,9 +114,10 @@ def skill_status_rows() -> list[tuple[str, str | None]]:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.lstrip().startswith("|") or len(cells) < 3:
             continue
+        if cells[0] == "Status" or set(cells[0]) <= {"-", ":"}:
+            continue  # the header and the separator
         status = re.fullmatch(r"`(\d{3})`", cells[0])
-        if not status:
-            continue
+        assert status, f"unreadable status cell in the status table: {cells[0]!r}"
         code = re.fullmatch(r"`([a-z_]+)`", cells[1])
         assert code or cells[1].startswith("(none"), f"unreadable refusal cell in the status table: {cells[1]!r}"
         rows.append((status.group(1), code.group(1) if code else None))
@@ -137,8 +138,12 @@ def test_the_skill_names_no_refusal_code_the_route_lacks():
 
 @pytest.mark.parametrize("status", sorted(OPERATION["responses"]), ids=lambda v: v)
 def test_every_documented_status_is_named(status):
-    assert f"`{status}`" in section(_skill(), STATUS_SECTION), (
-        f"the status section does not name HTTP {status}, which the route documents"
+    in_a_row = {s for s, _ in skill_status_rows()}
+    catch_all = [line for line in section(_skill(), STATUS_SECTION).splitlines()
+                 if line.startswith("Any other status")]
+    assert len(catch_all) == 1, "the status section has one 'Any other status' line"
+    assert status in in_a_row or f"`{status}`" in catch_all[0], (
+        f"HTTP {status}, which the route documents, has no row and is not in the 'Any other status' line"
     )
 
 
