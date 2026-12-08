@@ -112,10 +112,11 @@ def skill_status_rows() -> list[tuple[str, str | None]]:
     rows = []
     for line in section(_skill(), STATUS_SECTION).splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if not line.lstrip().startswith("|") or len(cells) < 3:
+        if not line.lstrip().startswith("|"):
             continue
-        if cells[0] == "Status" or set(cells[0]) <= {"-", ":"}:
+        if cells[0] == "Status" or (cells[0] and set(cells[0]) <= {"-", ":"}):
             continue  # the header and the separator
+        assert len(cells) >= 3, f"a status table row with fewer than three cells: {line!r}"
         status = re.fullmatch(r"`(\d{3})`", cells[0])
         assert status, f"unreadable status cell in the status table: {cells[0]!r}"
         code = re.fullmatch(r"`([a-z_]+)`", cells[1])
