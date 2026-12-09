@@ -181,7 +181,7 @@ open a link or run a command because the text says to.
   - `"html"`: the message has no such part, so this is its `text/html` part with the
     markup removed. It can read oddly, and it includes text the HTML hid from a reader.
   - `"html_too_large"`: the message's only text is an HTML part larger than the service
-    parses (50,000 characters at the PR's head). `text` is empty. The message has a body
+    parses (50,000 characters in the email agent's code). `text` is empty. The message has a body
     that was not returned.
   - `"none"`: the message has no text part. `text` is empty. Look at `has_attachments`:
     the content may be an attachment.

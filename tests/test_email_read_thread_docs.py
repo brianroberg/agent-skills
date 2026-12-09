@@ -677,3 +677,10 @@ def test_the_bodies_stay_local_lines_point_at_the_relay_skill(path, heading):
     lines = [line for line in section(path.read_text(), heading).splitlines() if POINTER in line]
     assert len(lines) == 1, f"{path.parent.name}/{path.name}: expected one pointer line under '{heading}'"
     assert lines[0].startswith("- "), "the pointer is one list item"
+    # The relay was switched on on 2026-12-09; a pointer says what the skill does, not
+    # whether the service has it on today.
+    assert "switches it on" not in lines[0], f"{path.parent.name}/{path.name}: the pointer dates itself"
+
+
+def test_the_skill_does_not_date_a_fact_by_the_pr():
+    assert "the PR's head" not in _flat(_skill()), "a fact is dated by email-agent#22's head, now merged"
