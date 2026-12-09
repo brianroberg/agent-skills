@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from tests.conftest import REPO_ROOT, SKILLS_DIR, section
+from tests.conftest import REPO_ROOT, SKILLS_DIR, parse_frontmatter, section
 
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "email_agent_thread_text_openapi.json"
 SKILL = SKILLS_DIR / "email-read-thread" / "SKILL.md"
@@ -628,6 +628,18 @@ def test_no_sentence_about_the_other_routes_forbids_them():
     assert about_routes, "the skill no longer names the other routes at all"
     forbidding = [s for s in about_routes if re.search(r"\b(Do not|do not|never|must not|not allowed)\b", s)]
     assert not forbidding, f"a sentence about the other routes forbids them: {forbidding}"
+
+
+def test_the_description_says_what_the_skill_does_and_when_to_use_it():
+    """Anthropic's skill-authoring guidance: the description says what the skill does and
+    when to use it, in the third person, in at most 1,024 characters."""
+    desc = parse_frontmatter(SKILL).get("description", "")
+    assert "Use when" in desc, "the description says what the skill does, not when to use it"
+    assert "relay label" in desc and "read-only" in desc
+    assert len(desc) <= 1024, f"{len(desc)} characters; the limit is 1,024"
+    second_person = re.search(r"\b(you|your)\b", desc, re.IGNORECASE)
+    assert not re.search(r"\bI\b", desc) and not second_person, "the description is not in the third person"
+    assert not re.search(r"[<>]", desc), "the skill listing shows angle brackets as &lt; and &gt;"
 
 
 def test_the_skill_says_where_a_thread_id_comes_from():

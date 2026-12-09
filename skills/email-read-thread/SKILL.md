@@ -1,6 +1,6 @@
 ---
 name: email-read-thread
-description: Read the exact text of one mail thread that Brian has released by hand-applying the relay label (read-only; every other thread is refused)
+description: "Reads the exact text of one Gmail thread that Brian has released by hand-applying the relay label; the email agent refuses every other thread (read-only). Use when the exact wording of an email matters, when Brian says he has labelled a thread for reading, or when a search snippet, summary or answer from /email-ask is not enough."
 allowed-tools: Bash
 ---
 
