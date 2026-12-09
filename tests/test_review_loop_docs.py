@@ -2,7 +2,7 @@
 
 The skill is a procedure an agent follows before calling a PR ready. These tests pin
 the facts that must survive any rewording, because an agent copies them: the
-two-round cap, the status-label vocabulary, the REST label command (the `gh pr edit`
+two-round cap, the status-label scheme, the REST label command (the `gh pr edit`
 form fails on these repos), and the first-line rule for the review-record comment.
 """
 
@@ -35,13 +35,101 @@ def test_names_the_two_round_cap():
     )
 
 
-def test_names_the_three_status_labels():
-    text = _text()
-    for label in ("reviewed:adversarial", "reviewed:partial", "reviewed:none"):
-        assert f"`{label}`" in text, f"status label {label} is not named"
-    assert re.search(r"`review:(fable|opus)-(xhigh|high|medium)`", text), (
+STATUS_LABELS = (
+    "reviewed:none",
+    "reviewed:partial",
+    "reviewed:findings-open",
+    "reviewed:important-fixes-unreviewed",
+    "reviewed:minor-fixes-unreviewed",
+    "reviewed:complete",
+    "no-review-needed",
+)
+
+
+def _section_six() -> str:
+    """Section 6 with wrapping collapsed, so a pin reads across a line break."""
+    m = re.search(r"^## 6\. .*?(?=^## 7\. )", _text(), re.MULTILINE | re.DOTALL)
+    assert m, "section 6 is missing"
+    return re.sub(r"\s+", " ", m.group(0))
+
+
+def test_names_the_status_labels_in_order_from_not_ready_to_ready():
+    """Brian's scheme of 2026-12-08. The table is read top to bottom as a scale."""
+    rows = re.findall(r"^\| `([a-z:-]+)` \|", _text(), re.MULTILINE)
+    assert tuple(rows) == STATUS_LABELS, f"the status table's rows are {rows}"
+    assert re.search(r"`review:(fable|opus)-(xhigh|high|medium)`", _text()), (
         "a depth label of the form review:<model>-<level> must be shown"
     )
+
+
+def test_the_old_adversarial_label_is_history_only():
+    text = _text()
+    assert text.count("reviewed:adversarial") == 1, "the old label is named once, as history"
+    assert re.search(
+        r"`reviewed:adversarial` stays on old PRs as history, is not applied to new ones, "
+        r"and reads as `reviewed:complete`",
+        _section_six(),
+    )
+
+
+def test_a_pr_carries_one_status_label():
+    assert "One status label per PR" in _section_six()
+    assert re.search(r"delete the status label it replaces", _section_six())
+
+
+def test_no_review_needed_is_what_a_docs_only_pr_gets():
+    assert re.search(r"\| Docs, comments, tests, prose only \|[^|]*Label `no-review-needed`", _section_one())
+    assert "`reviewed:none` and say in the PR why" not in _section_one()
+    assert re.search(r"`no-review-needed` \| [^|]*no depth label", _section_six())
+
+
+def test_findings_open_outranks_the_unreviewed_fix_labels():
+    assert re.search(r"`reviewed:findings-open` \| [^|]*outranks the two below", _section_six())
+
+
+def test_severity_is_the_verifiers_not_the_authors():
+    text = _section_six()
+    assert re.search(
+        r"Severity is the verifier's, from the review record, and the higher one when two "
+        r"verifiers disagree; it is not the author's to set",
+        text,
+    )
+
+
+def test_complete_is_a_state_not_a_count_of_rounds():
+    assert re.search(
+        r"`reviewed:complete` is a state, not a count of rounds: one round whose fixes changed "
+        r"no behaviour is complete",
+        _section_six(),
+    )
+
+
+def test_whether_unreviewed_fixes_changed_behaviour_goes_in_the_pr_body():
+    assert re.search(
+        r"Whether unreviewed fixes changed behaviour goes in the PR body, not in a label",
+        _section_six(),
+    )
+
+
+def test_the_label_commands_use_labels_of_the_scheme():
+    text = _text()
+    used = set(re.findall(r"labels\[\]=(reviewed:[a-z-]+|no-review-needed)", text))
+    used |= set(re.findall(r"/labels/(reviewed:[a-z-]+|no-review-needed)", text))
+    assert used and used <= set(STATUS_LABELS), f"a command shows a label outside the scheme: {used}"
+
+
+def test_the_practices_doc_names_the_same_status_labels():
+    from tests.conftest import REPO_ROOT
+
+    doc = (REPO_ROOT / "docs" / "engineering-practices.md").read_text()
+    m = re.search(r"^## 8\. .*?(?=^## 9\. )", doc, re.MULTILINE | re.DOTALL)
+    assert m, "section 8 of the practices is missing"
+    section = re.sub(r"\s+", " ", m.group(0))
+    named = re.findall(r"`(reviewed:[a-z-]+|no-review-needed)`", section)
+    in_scheme = [label for label in named if label != "reviewed:adversarial"]
+    assert tuple(dict.fromkeys(in_scheme)) == STATUS_LABELS, f"section 8 names {in_scheme}"
+    assert re.search(r"`reviewed:adversarial`[^.]*history", section)
+    assert re.search(r"Severity is the verifier's", section)
 
 
 def test_contains_the_rest_label_command_not_the_broken_one():

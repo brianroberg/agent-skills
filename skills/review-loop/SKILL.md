@@ -15,7 +15,7 @@ reviewers there tend to miss.
 
 | The diff changes… | Depth |
 |---|---|
-| Docs, comments, tests, prose only | **No pipeline.** Read the diff yourself once, carefully, for contradictions with the rules it describes and for unbacked absolute claims. Label `reviewed:none` and say in the PR why. |
+| Docs, comments, tests, prose only | **No pipeline.** Read the diff yourself once, carefully, for contradictions with the rules it describes and for unbacked absolute claims. Label `no-review-needed` and say in the PR why. |
 | Contained code, not in a daily-use failure path | **Single pass**: `/code-review high <target>`, run once, on Opus (not Sonnet; Brian, 2026-09-09). |
 | Failure behaviour, error mapping, or data writes in a service Brian uses daily, in a work project | **Fable pipeline**: `/code-review high <target>` with finders and verifiers. Send the `question` report below first. |
 | Personal side project, any depth | **Opus**, single pass or pipeline as the diff calls for, even where the row above would call for Fable. Docs or tests only still means no pipeline. |
@@ -91,15 +91,28 @@ gh pr comment <n> -R <owner>/<repo> --body-file review-record.md
 gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@pr-body.md
 ```
 
-## 6. Labels: two per PR, updated on every push
+## 6. Labels: status and depth, updated on every push
 
-Status — is the substance covered?
+Status — where the review stands. **One status label per PR**, from not ready to ready
+(Brian, 2026-12-08):
 
 | label | meaning |
 |---|---|
-| `reviewed:adversarial` | a review ran and its findings are resolved; fix-only commits in response do not demote it |
-| `reviewed:partial` | findings still open, or substantial new work landed after the review |
-| `reviewed:none` | no adversarial review has run |
+| `reviewed:none` | a review is owed and has not run |
+| `reviewed:partial` | some review ran; a round the rules call for has not, for any reason (the week's tokens, say) |
+| `reviewed:findings-open` | a confirmed important or minor finding is unfixed and listed in the PR; it outranks the two below |
+| `reviewed:important-fixes-unreviewed` | the rounds are done; fixes for important findings are unreviewed |
+| `reviewed:minor-fixes-unreviewed` | the rounds are done; only fixes for minor findings are unreviewed |
+| `reviewed:complete` | the last review's fixes are reviewed, or needed no review (there were none, or they were wording and tests only); nits may remain |
+| `no-review-needed` | a docs-only PR, or another that by the depth rules in section 1 gets no review; it is not a `reviewed:` label and takes no depth label |
+
+- `reviewed:complete` is a state, not a count of rounds: one round whose fixes changed no
+  behaviour is complete.
+- Severity is the verifier's, from the review record, and the higher one when two verifiers
+  disagree; it is not the author's to set.
+- Whether unreviewed fixes changed behaviour goes in the PR body, not in a label.
+- `reviewed:adversarial` stays on old PRs as history, is not applied to new ones, and reads
+  as `reviewed:complete`.
 
 Depth — who reviewed and how hard: `review:fable-high`, `review:opus-high`, and so on
 (`review:{fable,opus}-{xhigh,high,medium}`); the bare `review:fable` / `review:opus` when the
@@ -111,12 +124,12 @@ REST — a PR is an issue for this purpose. The endpoints are GitHub's
 `DELETE /repos/{owner}/{repo}/issues/{n}/labels/{name}`:
 
 ```bash
-gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f 'labels[]=reviewed:adversarial' -f 'labels[]=review:fable-high'
+gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f 'labels[]=reviewed:complete' -f 'labels[]=review:fable-high'
 gh api -X DELETE repos/<owner>/<repo>/issues/<n>/labels/reviewed:none
 ```
 
 A stale green label is worse than none, because it is the one Brian trusts: re-label after
-every push.
+every push, and delete the status label it replaces.
 
 ## 7. Make it reach him
 
