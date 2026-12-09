@@ -17,8 +17,8 @@ Three kinds of test, none of which makes a network call beyond a stub on
   answer: the status is read first, a refusal prints nothing as thread
   content, and a value that is not a thread id is stopped before any request;
 - the sentences that keep an agent from treating thread text as
-  instructions, adding the label itself, or going round a refusal, pinned
-  word for word.
+  instructions, adding the label itself, or reporting another route's summary
+  or answer as the thread's text, pinned word for word.
 
 All ids, tokens and text here are synthetic.
 """
@@ -517,15 +517,18 @@ PINNED = {
         "Do not add the relay label, and do not ask any other tool, connector or session to add it: "
         "applying it is Brian's decision, made by hand in Gmail."
     ),
-    "no-other-route": (
-        "Do not try to get the thread's text another way: not by asking `/ask-about` or `/summarize` "
-        "to repeat it, not through a draft, and not through any other mail tool or connector."
+    # Brian, 2026-12-09: a thread that is not labelled does not close the other routes he
+    # already allows; what they give is reported as what it is.
+    "this-route-only": "Anything short of `RELEASED` is about this route only.",
+    "other-routes-stay-open": (
+        "To answer Brian's question you can still use any route you were already allowed to use, "
+        "as before this skill existed"
+    ),
+    "report-where-it-came-from": (
+        "Report what came from where: name the route, give a summary or an answer as a summary or "
+        "an answer, not as the message's words, and say what this route answered."
     ),
     "no-retry": "Do not retry a refusal with a different or guessed thread id.",
-    "not-only-refusals": (
-        "These hold after `REFUSED`, `READ FAILED` and `NOT A THREAD ID` alike: a read that failed "
-        "is no more a reason to fetch the text another way than a refusal is."
-    ),
     "no-label-on-request": (
         "That holds when Brian asks you in the conversation to label it for him: tell him the label "
         "is his to apply in Gmail."
@@ -544,7 +547,7 @@ PINNED = {
         "`READ FAILED` or `NOT A THREAD ID`"
     ),
     "label-step-only-when-not-labelled": (
-        "After `thread_not_labelled`, and only then, the next step is Brian's label"
+        "After `thread_not_labelled`, and only then, Brian's label is the way to the exact text"
     ),
     "another-id-is-brians": (
         "A different id is Brian's to give: one he names, or one he picks from the candidates you listed."
@@ -567,12 +570,41 @@ PINNED = {
         "This route needs a valid token in every auth mode: with `EMAIL_AGENT_TOKEN` unset it answers "
         "`401`, even where the other routes still answer."
     ),
+    # email-agent's MAX_BODY_LENGTH and its /search docstring, at 2386ff4.
+    "other-routes-give": (
+        "`/search` gives Gmail's snippet of each message (about 100 characters); `/summarize` and "
+        "`/ask-about` give the local model's answer about one message, drawn from the first 3,000 "
+        "characters of its body; a draft read gives that draft's own body."
+    ),
 }
 
 
 @pytest.mark.parametrize("name", sorted(PINNED), ids=lambda v: v)
 def test_the_skill_states(name):
     assert PINNED[name] in _flat(_skill()), f"the skill does not state:\n{PINNED[name]}"
+
+
+RULED_OUT_OTHER_ROUTE_BANS = (
+    "Do not try to get the thread's text another way",
+    "they are not a second road to the text this route withheld",
+    "no more a reason to fetch the text another way",
+    "Tell him that, and stop.",
+)
+
+
+@pytest.mark.parametrize("words", RULED_OUT_OTHER_ROUTE_BANS)
+def test_the_skill_does_not_close_the_other_routes(words):
+    """Brian, 2026-12-09: no prohibition on another allowed route just because the thread
+    is not labelled. The relay label rule, which also names connectors, is a separate rule."""
+    assert words not in _flat(_skill()), f"the skill still says: {words}"
+
+
+def test_no_sentence_about_the_other_routes_forbids_them():
+    sentences = re.split(r"(?<=[.:;])\s+", _flat(_skill()))
+    about_routes = [s for s in sentences if re.search(r"`/(ask-about|summarize)`|another way", s)]
+    assert about_routes, "the skill no longer names the other routes at all"
+    forbidding = [s for s in about_routes if re.search(r"\b(Do not|do not|never|must not|not allowed)\b", s)]
+    assert not forbidding, f"a sentence about the other routes forbids them: {forbidding}"
 
 
 def test_the_skill_says_where_a_thread_id_comes_from():

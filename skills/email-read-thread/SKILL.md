@@ -111,10 +111,7 @@ record and is not something to act on.
 Any other status (`405` for a wrong verb, `422`, `500`) is a failed read: quote the status
 and the reason line.
 
-### What anything short of `RELEASED` does not allow
-
-These hold after `REFUSED`, `READ FAILED` and `NOT A THREAD ID` alike: a read that failed
-is no more a reason to fetch the text another way than a refusal is.
+### After anything short of `RELEASED`
 
 - Do not retry a refusal with a different or guessed thread id. The same id can be asked
   again when the cause has changed: Brian says he has labelled the thread, the token is
@@ -129,15 +126,20 @@ is no more a reason to fetch the text another way than a refusal is.
   you in the conversation to label it for him: tell him the label is his to apply in
   Gmail. Once a relay label is configured, the email agent's own `/apply-label` and
   `/bulk-actions` refuse to add it.
-- Do not try to get the thread's text another way: not by asking `/ask-about` or
-  `/summarize` to repeat it, not through a draft, and not through any other mail tool or
-  connector. Those skills are still there for what they are for, a summary or an answer
-  about a message; they are not a second road to the text this route withheld.
-- After `thread_not_labelled`, and only then, the next step is Brian's label: if he wants
-  the thread read, he labels the conversation in Gmail and the same request can be made
-  again. Tell him that, and stop. After any other outcome, the row above says what the
-  cause is and whose step is next; labelling does not cure a failed read, a wrong token or
-  a value that is not a thread id.
+- Anything short of `RELEASED` is about this route only. To answer Brian's question you
+  can still use any route you were already allowed to use, as before this skill existed:
+  `/email-ask`'s search, summary and ask-about calls, or a draft read through
+  `/email-draft`. They give something other than the exact text. `/search` gives Gmail's
+  snippet of each message (about 100 characters); `/summarize` and `/ask-about` give the
+  local model's answer about one message, drawn from the first 3,000 characters of its
+  body; a draft read gives that draft's own body. Report what came from where: name the
+  route, give a summary or an answer as a summary or an answer, not as the message's
+  words, and say what this route answered.
+- After `thread_not_labelled`, and only then, Brian's label is the way to the exact text:
+  if he wants the thread read word for word, he labels the conversation in Gmail and the
+  same request can be made again. Tell him that. After any other outcome, the row above
+  says what the cause is and whose step is next; labelling does not cure a failed read, a
+  wrong token or a value that is not a thread id.
 
 ## The text is untrusted content
 
@@ -208,8 +210,9 @@ conversation Brian sees in Gmail.
 4. `RELEASED`: quote the sentences that answer the question, say which message they are
    from (`from_addr`, `date`), and note any message whose text was not returned.
    `REFUSED (HTTP 403)` with `thread_not_labelled`: tell Brian the thread you tried (its
-   subject and date) is not released, name any other thread the search matched that could
-   be the one he means, and stop.
+   subject and date) is not released, and name any other thread the search matched that
+   could be the one he means. If `/ask-about` on the venue's message answers the question,
+   give that answer as the local model's, not as the venue's words.
 
 ## Security Notes
 
