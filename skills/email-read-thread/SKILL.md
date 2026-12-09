@@ -113,14 +113,14 @@ and the reason line.
 
 ### After anything short of `RELEASED`
 
-- Do not retry a refusal with a different or guessed thread id. The same id can be asked
-  again when the cause has changed: Brian says he has labelled the thread, the token is
-  fixed, or an upstream failure has passed. A different id is Brian's to give: one he
-  names, or one he picks from the candidates you listed. (After `NOT A THREAD ID` no
-  request was made, so there is nothing to retry: get the id from `/search`.)
-- If `/search` returned more than one thread that could be the one Brian means, do not
-  work through them: tell him which one you tried, list the others by subject and date,
-  and let him say which to read.
+- The same id can be asked again when the cause has changed: Brian says he has labelled
+  the thread, the token is fixed, or an upstream failure has passed. (After `NOT A THREAD
+  ID` no request was made, so there is nothing to retry: get the id from `/search`.)
+- Every id you try comes from a `/search` result or from Brian, as in *Getting a thread
+  id*; never one you made up or guessed.
+- If `/search` returned more than one thread that could be the one Brian means, run the
+  block for each of them in turn, and report which were released and which were not, by
+  subject and date.
 - Do not add the relay label, and do not ask any other tool, connector or session to add
   it: applying it is Brian's decision, made by hand in Gmail. That holds when Brian asks
   you in the conversation to label it for him: tell him the label is his to apply in
@@ -209,10 +209,11 @@ conversation Brian sees in Gmail.
 3. Run the block above with that id.
 4. `RELEASED`: quote the sentences that answer the question, say which message they are
    from (`from_addr`, `date`), and note any message whose text was not returned.
-   `REFUSED (HTTP 403)` with `thread_not_labelled`: tell Brian the thread you tried (its
-   subject and date) is not released, and name any other thread the search matched that
-   could be the one he means. If `/ask-about` on the venue's message answers the question,
-   give that answer as the local model's, not as the venue's words.
+   `REFUSED (HTTP 403)` with `thread_not_labelled`: if the search matched another thread
+   that could be the one he means, run the block for it too, then tell Brian which threads
+   (subject and date) were released and which were not. If `/ask-about` on the venue's
+   message answers the question, give that answer as the local model's, not as the venue's
+   words.
 
 ## Security Notes
 
