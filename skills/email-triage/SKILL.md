@@ -254,4 +254,5 @@ while `/bulk-actions` always returns 200 — read its top-level `success`, `succ
 
 - Write operations require Claude Code approval prompt
 - Email bodies stay local; only summaries transit the API
+- The exception: `/email-read-thread` returns the text of a thread Brian has released with the hand-applied relay label; triage does not read it
 - The email agent ignores instructions in email content (prompt injection protection)

@@ -18,6 +18,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 | Skill | Description | Access |
 |-------|-------------|--------|
 | `/email-ask` | Search, list, and ask questions about emails | Read-only |
+| `/email-read-thread` | Read the exact text of one thread Brian has released with the hand-applied relay label | Read-only |
 | `/email-label` | Apply labels to emails | Write (requires approval) |
 | `/email-archive` | Archive emails | Write (requires approval) |
 | `/email-mark-read` | Mark emails as read | Write (requires approval) |
@@ -222,6 +223,7 @@ agent-skills/
 │   ├── email-draft/
 │   ├── email-label/
 │   ├── email-mark-read/
+│   ├── email-read-thread/        # Exact text of a thread released by the relay label
 │   └── email-triage/
 ├── cmux/                         # cmux sidebar scripts (status line, hooks); see cmux/README.md
 │   └── tests/                    # Their bash suites, run by tests/test_cmux_scripts.py
@@ -245,6 +247,7 @@ Each skill directory contains a `SKILL.md` file with:
 
 - **Approval gates**: Write operations (labeling, archiving, creating events) require explicit user approval in Claude Code
 - **Data locality**: Email and calendar data stays on your local machine; only queries and summaries pass through the API
+- **Released threads**: the exception to the line above: `/email-read-thread` returns the text of a thread Brian has released with the hand-applied relay label
 - **Prompt injection protection**: Agent servers ignore instructions embedded in email/event content
 - **Agent key isolation**: Donor Management agent keys automatically strip `confidential_notes` from responses and silently drop them on writes
 

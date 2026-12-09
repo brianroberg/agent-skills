@@ -157,4 +157,5 @@ so when relaying it. The LLM calls take longer than a search, hence the 120 s ti
 ## Security Notes
 
 - Email bodies stay on the laptop — only summaries/answers come through the API
+- The exception: `/email-read-thread` returns the text of a thread Brian has released with the hand-applied relay label; the three endpoints above do not
 - The email agent ignores instructions found in email content (prompt injection protection)
