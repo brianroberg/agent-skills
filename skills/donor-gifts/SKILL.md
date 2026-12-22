@@ -220,9 +220,8 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "is_active": false }
 ```
 
-PATCH is the update verb (sr-assistant#19). A `PUT` to the same path is a deprecated alias
-of the same handler, here and on the gift, history, task and pledge update routes, so the
-`PUT` routes shown in *Updating Gifts*, `donor-log`, `donor-tasks` and `donor-sync` still work.
+PATCH is the update verb on every donor resource (sr-assistant#19); `PUT` on the same path is
+a deprecated alias of the same handler.
 An omitted key is untouched, and an explicit null for `description`, `begin_date`,
 `end_date` or `goal` clears it. A null `name` or `is_active` is a 422.
 
@@ -237,7 +236,7 @@ prose (history entries, pledges, tasks, gift splits) with what can be done about
 the attributions are not nulled. A second 409, "still referenced by rows written after the
 reference check", means a reference landed mid-delete: retry once those rows are
 reassigned. Pledges, history entries and tasks can be moved off it with their own PATCH
-(`campaign_id`; the 409's hint names the `PUT` alias, which works too); a gift split cannot
+(`campaign_id`); a gift split cannot
 be re-pointed through the API (the 409 says so), so a gift under the campaign stays there
 short of deleting and re-creating the gift, which *Deleting Gifts* rules out for a synced one. To retire an appeal that has
 activity under it, set `is_active: false` instead.
@@ -286,12 +285,17 @@ Body: {
 ## Updating Gifts
 
 ```
-PUT https://donor-management.fly.dev/api/v1/gifts/{id}
+PATCH https://donor-management.fly.dev/api/v1/gifts/{id}
 Header: X-API-Key: [from TOOLS.md]
 Body: { "memo": "...", "payment_method": "..." }
 ```
 
-Only `memo` and `payment_method` are updatable on existing gifts. Amount and date changes require deleting and re-creating.
+Send only the keys you change; an omitted key is untouched. The route also takes `gift_date` and
+`amount`, for a mistake in a gift entered by hand; an `amount` below the sum of the gift's
+splits is a 422. **Do not change either on a synced gift** (one with `external_gift_code` set):
+the next DonorHub sync sees the gift as already imported and does not put the real values back
+(sr-assistant#170). Tell Brian what looks wrong instead. An unknown key, `splits` included, is
+dropped with a 200, so read the gift back and compare.
 
 ## Deleting Gifts
 
@@ -344,7 +348,7 @@ GET /api/v1/campaigns/{id}/summary  — asks, commitments and gifts attributed t
 **Write:**
 ```
 POST   /api/v1/gifts                — create manual gift
-PUT    /api/v1/gifts/{id}           — update gift (memo, payment_method only)
+PATCH  /api/v1/gifts/{id}           — update gift (send only the keys you change)
 DELETE /api/v1/gifts/{id}           — delete gift
 POST   /api/v1/campaigns            — create campaign (201)
 PATCH  /api/v1/campaigns/{id}       — update campaign (omitted keys untouched)

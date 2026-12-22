@@ -46,7 +46,7 @@ merged 2026-10-23, dropped the column; a client that still sends it gets the sam
 ## Writes and the permission check
 
 **Send the write when Brian asked for that specific change.** Every write in this skill
-except the contact PUT is a plain request with the agent key; `PUT /api/v1/contacts/{id}`
+except the contact update is a plain request with the agent key; `PATCH /api/v1/contacts/{id}`
 goes through its wrapper (see *Update a Contact's own fields*).
 
 **If the permission check refuses a write, do not retry it another way** (another tool, a
@@ -120,7 +120,7 @@ Addresses, phones, and emails are optional — a contact can be created with jus
 
 ### Update a Contact's own fields
 
-`PUT /api/v1/contacts/{id}` is **partial** despite the verb: omitted fields are left alone
+`PATCH /api/v1/contacts/{id}` is partial: omitted fields are left alone
 (`exclude_unset` semantics, sr-assistant #19), an explicit JSON `null` clears a nullable
 field (`file_as: null` instead regenerates the label from the name fields, and `null` on
 a boolean such as `deceased` or `file_as_custom` is a 422). It
@@ -128,18 +128,19 @@ takes the contact's own fields only — `ContactUpdate` has no `addresses`, `pho
 `emails` keys, so a nested list in the body does not update those rows. Address, email
 and phone corrections go through the sub-resource routes in the next section.
 
-Send this PUT through the sanctioned wrapper, not raw `curl`: a raw PUT has been refused
-by the permission check before (recorded in `/workspace/TOOLS.md`), and the wrapper is
-pre-approved by an allow rule in `.claude/settings.local.json`:
+Send it through the sanctioned wrapper, not raw `curl`: a raw contact update has been refused
+by the permission check before (recorded in `/workspace/TOOLS.md`), and the wrapper backs the
+record up first. The wrapper still sends `PUT`, the deprecated alias of the same handler
+(sr-assistant `api/contacts.py`), so the update it makes is the one described here:
 
 ```
 /workspace/scripts/donor-update-contact.sh <contact_id> '<json_object>'
 ```
 
-It refuses a non-numeric id or a non-object body, backs the record up to
-`local/donor-backups/` first, then prints a field-level diff of what changed. **Read the
+It refuses a non-numeric id or a non-object body, saves the record to
+`local/donor-backups/`, sends the update, then prints a field-level diff of what changed. **Read the
 diff, not the status code** — the diff is what proves the write did only what was asked.
-Invoke it as a standalone Bash command (a compound command defeats the allow rule).
+Invoke it as a standalone Bash command, so the permission check sees only this script.
 The body is single-quoted, so an apostrophe in a value (O'Brien) would end the quote:
 write it as the JSON escape `\u0027` instead — `'{"last_name": "O\u0027Brien"}'` —
 which keeps the call a single standalone command.
@@ -228,7 +229,7 @@ non-primary row.
 
 **How to call them from here:** as plain requests, like the rest of this skill (see
 *Writes and the permission check*). The contact wrapper, `/workspace/scripts/donor-update-contact.sh`,
-is scoped to `PUT /api/v1/contacts/{id}` and cannot reach these routes, so diff by hand:
+updates the contact's own fields only and cannot reach these routes, so diff by hand:
 GET the collection before and after the write and compare the rows.
 
 ### Delete a Contact
@@ -296,13 +297,14 @@ members), gets a 201 and is silently dropped (sr-assistant `schemas/group.py` at
 ### Update a Group
 
 ```
-PUT https://donor-management.fly.dev/api/v1/groups/{id}
+PATCH https://donor-management.fly.dev/api/v1/groups/{id}
 Header: X-API-Key: [from TOOLS.md]
 Body: { "name": "..." }
 ```
 
-Takes `name` and/or `parent_group_id`; omitted keys are left alone. Unknown keys are
-dropped silently, as on create.
+Takes `name` and/or `parent_group_id`; omitted keys are left alone. `parent_group_id: null`
+makes it a top-level group; a null `name` is a 422. A parent that does not exist, is the
+group itself or would make a cycle is a 400. Unknown keys are dropped silently, as on create.
 
 ### Delete a Group
 
@@ -340,7 +342,7 @@ Body: {
   This is by design.
 - Always diff a donor write; never trust the response status. The contact wrapper prints
   the diff for you; for every other write, GET the record before and after and compare.
-- `PUT /api/v1/contacts/{id}` updates the contact's own fields only and leaves omitted
+- `PATCH /api/v1/contacts/{id}` updates the contact's own fields only and leaves omitted
   fields alone; it does not touch addresses, phones or emails (`ContactUpdate` has no such
   keys; #46's `test_update_contact_cannot_touch_nested_rows` pins it). Those are corrected one row
   at a time through the sub-resource routes above (sr-assistant#46).
@@ -357,7 +359,7 @@ Base URL: `https://donor-management.fly.dev`
 GET    /api/v1/contacts              — search/list contacts (?search=query)
 GET    /api/v1/contacts/{id}         — contact detail
 POST   /api/v1/contacts              — create contact
-PUT    /api/v1/contacts/{id}         — update contact (partial; own fields only; via the wrapper)
+PATCH  /api/v1/contacts/{id}         — update contact (own fields only; via the wrapper)
 DELETE /api/v1/contacts/{id}         — delete contact
 ```
 
@@ -374,7 +376,7 @@ DELETE /api/v1/contacts/{contact_id}/{addresses|emails|phones}/{row_id}
 GET    /api/v1/groups                — list groups
 GET    /api/v1/groups/{id}           — group with members
 POST   /api/v1/groups                — create group
-PUT    /api/v1/groups/{id}           — update group
+PATCH  /api/v1/groups/{id}           — update group
 DELETE /api/v1/groups/{id}           — delete group
 POST   /api/v1/groups/{id}/contacts  — add contacts to group
 DELETE /api/v1/groups/{id}/contacts  — remove contacts from group

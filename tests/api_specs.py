@@ -10,7 +10,9 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/contacts/{id}": {"description": "Get contact detail", "domain": "donor"},
     "GET /api/v1/contacts/{id}/summary": {"description": "Get contact summary (giving, activity, pledges)", "domain": "donor"},
     "POST /api/v1/contacts": {"description": "Create contact", "domain": "donor"},
-    "PUT /api/v1/contacts/{id}": {"description": "Update contact", "domain": "donor"},
+    # The update verb is PATCH on every resource (sr-assistant#19); the deprecated PUT aliases
+    # are in EXCLUDED_ENDPOINTS.
+    "PATCH /api/v1/contacts/{id}": {"description": "Update contact (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/contacts/{id}": {"description": "Delete contact", "domain": "donor"},
     # Contact sub-resources — brianroberg/sr-assistant#46 (merged as b9d1f13, live 2026-09-24).
     "GET /api/v1/contacts/{contact_id}/addresses": {"description": "List a contact's addresses", "domain": "donor"},
@@ -29,13 +31,13 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/gifts": {"description": "List gifts", "domain": "donor"},
     "GET /api/v1/gifts/{id}": {"description": "Get gift detail", "domain": "donor"},
     "POST /api/v1/gifts": {"description": "Create gift", "domain": "donor"},
-    "PUT /api/v1/gifts/{id}": {"description": "Update gift", "domain": "donor"},
+    "PATCH /api/v1/gifts/{id}": {"description": "Update gift (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/gifts/{id}": {"description": "Delete gift", "domain": "donor"},
     # History
     "GET /api/v1/history": {"description": "List interaction history", "domain": "donor"},
     "GET /api/v1/history/{id}": {"description": "Get history entry", "domain": "donor"},
     "POST /api/v1/history": {"description": "Create history entry", "domain": "donor"},
-    "PUT /api/v1/history/{id}": {"description": "Update history entry", "domain": "donor"},
+    "PATCH /api/v1/history/{id}": {"description": "Update history entry (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/history/{id}": {"description": "Delete history entry", "domain": "donor"},
     "GET /api/v1/history/types": {"description": "List history types", "domain": "donor"},
     "GET /api/v1/history/results": {"description": "List history results", "domain": "donor"},
@@ -43,7 +45,7 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/tasks": {"description": "List donor tasks", "domain": "donor"},
     "GET /api/v1/tasks/{id}": {"description": "Get donor task", "domain": "donor"},
     "POST /api/v1/tasks": {"description": "Create donor task", "domain": "donor"},
-    "PUT /api/v1/tasks/{id}": {"description": "Update donor task", "domain": "donor"},
+    "PATCH /api/v1/tasks/{id}": {"description": "Update donor task (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/tasks/{id}": {"description": "Delete donor task", "domain": "donor"},
     "GET /api/v1/tasks/types": {"description": "List task types", "domain": "donor"},
     "POST /api/v1/tasks/{id}/complete": {"description": "Complete donor task", "domain": "donor"},
@@ -51,14 +53,12 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/pledges": {"description": "List pledges", "domain": "donor"},
     "GET /api/v1/pledges/{id}": {"description": "Get pledge detail", "domain": "donor"},
     "POST /api/v1/pledges": {"description": "Create pledge", "domain": "donor"},
-    # The update verb is PATCH; its deprecated PUT alias is in EXCLUDED_ENDPOINTS.
     "PATCH /api/v1/pledges/{id}": {"description": "Update pledge (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/pledges/{id}": {"description": "Delete pledge", "domain": "donor"},
     "GET /api/v1/pledges/frequencies": {"description": "List pledge frequencies", "domain": "donor"},
     "POST /api/v1/pledges/{id}/deactivate": {"description": "Deactivate pledge", "domain": "donor"},
     # Campaigns — brianroberg/sr-assistant#42 (merged 2026-09-17). TntConnect's appeal:
-    # a label gifts, pledges, history entries and tasks can carry. The update verb is
-    # PATCH since sr-assistant#19 (2026-10-22); its PUT alias is in EXCLUDED_ENDPOINTS.
+    # a label gifts, pledges, history entries and tasks can carry.
     "GET /api/v1/campaigns": {"description": "List campaigns (?is_active=true|false)", "domain": "donor"},
     "GET /api/v1/campaigns/{id}": {"description": "Get campaign detail", "domain": "donor"},
     "GET /api/v1/campaigns/{id}/summary": {"description": "Campaign totals: asks, commitments, gifts", "domain": "donor"},
@@ -69,7 +69,7 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/groups": {"description": "List groups", "domain": "donor"},
     "GET /api/v1/groups/{id}": {"description": "Get group with members", "domain": "donor"},
     "POST /api/v1/groups": {"description": "Create group", "domain": "donor"},
-    "PUT /api/v1/groups/{id}": {"description": "Update group", "domain": "donor"},
+    "PATCH /api/v1/groups/{id}": {"description": "Update group (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/groups/{id}": {"description": "Delete group", "domain": "donor"},
     "POST /api/v1/groups/{id}/contacts": {"description": "Add contacts to group", "domain": "donor"},
     "DELETE /api/v1/groups/{id}/contacts": {"description": "Remove contacts from group", "domain": "donor"},
@@ -114,6 +114,12 @@ EXCLUDED_ENDPOINTS = {
     # Deprecated aliases — the same handler as the PATCH route, kept upstream for old callers
     # (sr-assistant#19). Skills document PATCH. When upstream retires the alias, the sync
     # test's stale-exclusion check fails and this entry goes.
+    # Each is marked deprecated in the live openapi.json (read 2026-12-22).
     "PUT /api/v1/campaigns/{campaign_id}": "Deprecated alias of PATCH /api/v1/campaigns/{id} (sr-assistant#19)",
-    "PUT /api/v1/pledges/{pledge_id}": "Deprecated alias of PATCH /api/v1/pledges/{id} (marked deprecated in the live openapi.json, 2026-12-01)",
+    "PUT /api/v1/contacts/{contact_id}": "Deprecated alias of PATCH /api/v1/contacts/{id} (sr-assistant#19)",
+    "PUT /api/v1/gifts/{gift_id}": "Deprecated alias of PATCH /api/v1/gifts/{id} (sr-assistant#19)",
+    "PUT /api/v1/groups/{group_id}": "Deprecated alias of PATCH /api/v1/groups/{id} (sr-assistant#19)",
+    "PUT /api/v1/history/{history_id}": "Deprecated alias of PATCH /api/v1/history/{id} (sr-assistant#19)",
+    "PUT /api/v1/pledges/{pledge_id}": "Deprecated alias of PATCH /api/v1/pledges/{id} (sr-assistant#19)",
+    "PUT /api/v1/tasks/{task_id}": "Deprecated alias of PATCH /api/v1/tasks/{id} (sr-assistant#19)",
 }
