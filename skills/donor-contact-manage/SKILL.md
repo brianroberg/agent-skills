@@ -242,8 +242,9 @@ supporters mixes their giving for good (sr-assistant#170). So:
 
 1. Merge only when Brian has named both contacts and which one to keep. If he has not said which,
    show him both and ask.
-2. Read both contacts and each one's `GET /api/v1/contacts/{id}/summary`, and save the four reads
-   under `local/donor-backups/`. Then read the preview, which changes nothing:
+2. Read both contacts, each one's `GET /api/v1/contacts/{id}/summary` and each one's
+   `GET /api/v1/pledges?contact_id={id}&active_only=false`, and save the six reads under
+   `local/donor-backups/`. Then read the preview, which changes nothing:
    ```
    GET https://donor-management.fly.dev/api/v1/contacts/{id}/merge-preview?merge_id=43
    Header: X-API-Key: [from TOOLS.md]
@@ -251,12 +252,15 @@ supporters mixes their giving for good (sr-assistant#170). So:
    `{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted.
 3. Compare the two contacts' own fields; the preview does not show them. List each field where the
    duplicate has a value the kept contact lacks or contradicts, above all `never_ask`, `deceased`
-   and `send_newsletter`.
+   and `send_newsletter`. Leave `notes` off the list: the merge adds the duplicate's notes itself.
 4. Before any write, ask Brian two things. Which value stands for each field on that list? And, if
    the preview's `gifts`, `pledges` or `donor_links` is not 0, show him the two names and those
-   counts and get his yes to them.
+   counts and get his yes to them. Tell him too that the duplicate's birthday and anniversary
+   dates, if it has any, cannot be read or kept through the API and go with it.
 5. Set the field values he chose on the kept contact with *Update a Contact's own fields*. The kept
-   contact's values are the ones that remain after the merge.
+   contact's values are the ones that remain after the merge. Read the wrapper's diff and check
+   that each chosen value is now on the kept contact. If one is not (the wrapper, the API or the
+   permission check refused it), stop and tell Brian: do not send the merge until it is set.
 6. Send the merge:
    ```
    POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge
@@ -266,9 +270,10 @@ supporters mixes their giving for good (sr-assistant#170). So:
 7. Check the result. The response carries the preview's counts plus `deleted_id`; compare the two.
    A GET of the duplicate's id now answers 404. The kept contact's GET shows its addresses, emails,
    phones and `external_donors`, but no gifts or pledges: read those from its summary (the lifetime
-   gift count should be the two earlier counts added together) and from
-   `GET /api/v1/pledges?contact_id={id}&active_only=false`. If the POST's answer never arrived, GET
-   the duplicate before sending again: a 404 means the merge went through.
+   gift count should be the two earlier counts added together, reading a null as 0) and from
+   `GET /api/v1/pledges?contact_id={id}&active_only=false`, which should list every pledge of the
+   two earlier lists. If the POST's answer never arrived, GET the duplicate before sending again:
+   a 404 means the merge went through.
 
 **What moves:** the duplicate's gifts (with their splits), pledges and pledge history, and its
 DonorHub link (so the donor's future gifts land on the kept contact). These are moved without a
@@ -283,7 +288,7 @@ resolved or re-pointed at the kept contact (`items_resolved`, `items_repointed`)
 `never_ask` and `deceased` flags. The kept contact's values win, even where they are blank. If
 the duplicate holds something worth keeping, steps 3 to 5 are where it is kept. The API does not
 return a contact's birthday or anniversary, so those cannot be compared or carried over from here;
-say so to Brian when it could matter.
+step 4 tells Brian.
 
 **Refusals**, from the preview or the merge, each changing nothing: 404 when either contact does
 not exist, 422 when the two ids are the same, and 409 when both hold an open-ended pledge (Brian

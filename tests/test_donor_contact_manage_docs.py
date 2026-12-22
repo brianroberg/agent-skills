@@ -204,6 +204,11 @@ def test_merge_asks_about_both_the_fields_and_the_giving_before_any_write():
     assert save < compare < ask < giving < set_fields < post
     for flag in ("`never_ask`", "`deceased`", "`send_newsletter`"):
         assert flag in section[compare:ask], f"the comparison does not name {flag}"
+    # A field write the wrapper, the API or the permission check refused must hold the merge.
+    assert re.search(r"stop and tell Brian: do not send the merge until it is set", section[set_fields:post])
+    # models/contact.py has the dates; no API schema does.
+    assert re.search(r"birthday and anniversary", section[ask:set_fields])
+    assert "active_only=false" in section[:save], "the pledges are not saved before the merge"
 
 
 def test_merge_says_which_contact_goes_what_moves_and_what_is_lost():

@@ -63,8 +63,9 @@ def test_pledge_totals_as_of_is_not_a_past_days_support():
 def test_fulfillment_names_the_group_keys():
     """pledge_reports.py, schemas/pledge_reports.py: groups is a list, each entry with a key."""
     section = _doc("donor-sync", "Fulfillment Report")
-    for key in ("61+", "31-60", "1-30", "no_gifts", "not_yet_due", "pending"):
-        assert f"`{key}`" in section, f"does not name the {key} group"
+    keys = re.search(r"the keys are (.*?)\. The", section)
+    assert keys, "no sentence listing the group keys"
+    assert set(re.findall(r"`([^`]+)`", keys[1])) == {"61+", "31-60", "1-30", "no_gifts", "not_yet_due", "pending"}
     assert re.search(r"`groups` list", section)
 
 
