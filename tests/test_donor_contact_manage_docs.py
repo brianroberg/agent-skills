@@ -175,7 +175,10 @@ def test_merge_is_previewed_confirmed_and_described_as_final():
     """api/contacts.py merge_contact and services/contact_merge.py; sr-assistant#170 item 1:
     nothing checks that the two are duplicates, and no route moves a gift back."""
     section = " ".join(_section(_text(), "Merge a Duplicate Contact").split())
-    assert section.index("merge-preview") < section.index("/merge`" if "/merge`" in section else "POST https")
+    preview = section.index("/api/v1/contacts/{id}/merge-preview?merge_id=")
+    assert preview < section.index("POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge"), (
+        "the preview does not come before the merge"
+    )
     assert re.search(r"(?i)cannot be undone", section), "does not say a merge cannot be undone"
     assert re.search(r"(?i)nothing checks that the two are the same person", section)
     assert re.search(r"(?i)named both contacts and which one to keep", section), "does not say who picks the kept contact"
