@@ -33,6 +33,7 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/gifts/{id}": {"description": "Get gift detail", "domain": "donor"},
     "POST /api/v1/gifts": {"description": "Create gift", "domain": "donor"},
     "PATCH /api/v1/gifts/{id}": {"description": "Update gift (omitted keys untouched)", "domain": "donor"},
+    "PATCH /api/v1/gifts/{id}/campaign": {"description": "Link a gift to a campaign, or unlink it with null", "domain": "donor"},
     "DELETE /api/v1/gifts/{id}": {"description": "Delete gift", "domain": "donor"},
     "GET /api/v1/giving/totals": {"description": "Gift totals by month, year or contact over a window", "domain": "donor"},
     # History
@@ -72,6 +73,9 @@ DONOR_ENDPOINTS = {
     "POST /api/v1/campaigns": {"description": "Create campaign (201)", "domain": "donor"},
     "PATCH /api/v1/campaigns/{id}": {"description": "Update campaign (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/campaigns/{id}": {"description": "Delete campaign (204; 409 if anything references it)", "domain": "donor"},
+    "GET /api/v1/campaigns/{id}/targets": {"description": "List a campaign's target contacts", "domain": "donor"},
+    "POST /api/v1/campaigns/{id}/targets": {"description": "Add target contacts (answers with the whole list)", "domain": "donor"},
+    "DELETE /api/v1/campaigns/{id}/targets/{contact_id}": {"description": "Remove a target contact (204)", "domain": "donor"},
     # Groups
     "GET /api/v1/groups": {"description": "List groups", "domain": "donor"},
     "GET /api/v1/groups/{id}": {"description": "Get group with members", "domain": "donor"},

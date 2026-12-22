@@ -199,10 +199,20 @@ no date parameter, so a figure as of a past date is not available from it) and t
 A gift gets its label when it is created: `POST /api/v1/gifts` (under *Recording Manual
 Gifts*) takes a `splits` array, each entry `{"campaign_id": 900010, "amount": 500.00}`
 (a split may also carry `promise_id`, applying that same split to a pledge; the two keys
-go together on one split when an appeal gift is also a pledge gift). The gift update,
-`PATCH /api/v1/gifts/{id}`, has no `splits` field, so a gift recorded without one stays
-unattributed short of deleting and re-creating it; when Brian asks for a gift "under" an
-appeal, send the split in the POST.
+go together on one split when an appeal gift is also a pledge gift). When Brian asks for a
+gift "under" an appeal, send the split in the POST. A gift already recorded, synced ones
+included, is linked with its own route:
+
+```
+PATCH https://donor-management.fly.dev/api/v1/gifts/{id}/campaign
+Header: X-API-Key: [from TOOLS.md]
+Body: { "campaign_id": 900010 }
+```
+
+`campaign_id` is required; `null` unlinks. A gift with no split gets one for its full amount;
+a gift with one split has that split's campaign set, replacing any it had. It is a 409 when
+the gift has two or more splits, and a 409 when its one split pays a pledge (put the campaign on
+the pledge instead). An unknown campaign is a 400. A refusal changes nothing.
 
 Attribution changes how the pledge standing reads the gift (TntConnect's rule, in the
 API's commitment-status service): a campaign-linked gift counts toward a pledge whose
@@ -227,6 +237,21 @@ GET /api/v1/history?campaign_id=900010
 GET /api/v1/tasks?campaign_id=900010
 Header: X-API-Key: [from TOOLS.md]
 ```
+
+A campaign can also hold **targets**, the contacts it means to ask:
+
+```
+GET    https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
+POST   https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
+DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}/targets/{contact_id}
+Header: X-API-Key: [from TOOLS.md]
+Body (POST): { "contact_ids": [42, 43] }
+```
+
+The POST takes 1 to 500 ids and answers with the campaign's whole target list; a contact
+already on it stays as it was. An unknown contact is a 400 that names it, and nothing is added.
+The DELETE takes one contact off (204; 404 if it was not a target). Whatever that contact's
+gifts and history entries already carry stays attributed.
 
 An ask counts in the summary's `challenge` and `distinct_contacts_asked` when the history
 entry carries `is_challenge: true` as well as `campaign_id`; with `campaign_id` alone it
@@ -276,16 +301,15 @@ DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Deletes the campaign row itself (204). While a gift split, pledge, history entry or task
-still references it the API refuses with 409; its `detail` names each kind of referrer in
-prose (history entries, pledges, tasks, gift splits) with what can be done about it, and
-the attributions are not nulled. A second 409, "still referenced by rows written after the
+Deletes the campaign and its target list (204). While a gift split, pledge, pledge period,
+history entry or task still references it the API refuses with 409; its `detail` names each
+kind of referrer with the route that moves it, and the attributions are not nulled. A second 409, "still referenced by rows written after the
 reference check", means a reference landed mid-delete: retry once those rows are
-reassigned. Pledges, history entries and tasks can be moved off it with their own PATCH
-(`campaign_id`); a gift split cannot
-be re-pointed through the API (the 409 says so), so a gift under the campaign stays there
-short of deleting and re-creating the gift, which *Deleting Gifts* rules out for a synced one. To retire an appeal that has
-activity under it, set `is_active: false` instead.
+reassigned. Pledges, history entries, tasks and pledge periods are moved off it with their own
+PATCH (`campaign_id`), and a gift with `PATCH /api/v1/gifts/{id}/campaign`. A gift with two or
+more splits cannot be changed through the API, short of deleting and re-creating it, which
+*Deleting Gifts* rules out for a synced one. To retire an appeal that has activity under it,
+set `is_active: false` instead.
 
 ## Recording Manual Gifts
 
@@ -350,7 +374,7 @@ DELETE https://donor-management.fly.dev/api/v1/gifts/{id}
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Only for manual gifts entered in error. Never delete synced gifts (those with `external_gift_code` set) — the sync will re-import them.
+Only for manual gifts entered in error. Never delete synced gifts (those with `external_gift_code` set): the API refuses with a 409, its `?force=true` override is for human keys, and the sync brings a deleted gift back only if it is dated within about its last 30 days.
 
 ## Presentation
 
@@ -389,6 +413,7 @@ GET /api/v1/pledges/frequencies     — frequency ids → names (table above)
 GET /api/v1/campaigns               — list campaigns (?is_active=true|false)
 GET /api/v1/campaigns/{id}          — campaign detail
 GET /api/v1/campaigns/{id}/summary  — asks, commitments and gifts attributed to a campaign
+GET /api/v1/campaigns/{id}/targets  — contacts the campaign means to ask
 ```
 
 `?campaign_id=N` also filters `GET /api/v1/gifts`, `/pledges`, `/history` and `/tasks`.
@@ -397,8 +422,11 @@ GET /api/v1/campaigns/{id}/summary  — asks, commitments and gifts attributed t
 ```
 POST   /api/v1/gifts                — create manual gift
 PATCH  /api/v1/gifts/{id}           — update gift (send only the keys you change)
+PATCH  /api/v1/gifts/{id}/campaign  — link a gift to a campaign (null unlinks)
 DELETE /api/v1/gifts/{id}           — delete gift
 POST   /api/v1/campaigns            — create campaign (201)
 PATCH  /api/v1/campaigns/{id}       — update campaign (omitted keys untouched)
 DELETE /api/v1/campaigns/{id}       — delete campaign (204; 409 while anything references it)
+POST   /api/v1/campaigns/{id}/targets — add target contacts
+DELETE /api/v1/campaigns/{id}/targets/{contact_id} — take one off
 ```
