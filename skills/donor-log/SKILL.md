@@ -117,7 +117,9 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "notes": "John is renewing at $250/month" }
 ```
 
-Send only the keys you change, from the list under Step 5; an omitted key is untouched.
+Send only the keys you change: `history_date`, `history_type_id`, `history_result_id`,
+`description`, `notes`, `is_thank`, `is_challenge`, `campaign_id` or `contact_ids`. An omitted key
+is untouched.
 `contact_ids`, when sent, **replaces** the entry's whole contact list, so include every contact
 it should keep. A null `history_date`, `history_type_id`, `is_thank` or `is_challenge` is a 422.
 An unknown key is dropped with a 200, so read the entry back and compare.

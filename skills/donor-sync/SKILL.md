@@ -1,6 +1,6 @@
 ---
 name: donor-sync
-description: "Use when the user asks about syncing donations, DonorHub sync, sync status, pending sync items, pledges, mailing lists, or export: 'sync donations', 'run sync', 'sync status', 'any pending sync items?', 'show pledges', 'export mailing list'."
+description: "Use when the user asks about syncing donations, DonorHub sync, sync status, pending sync items, pledges, monthly support totals, mailing lists, or export: 'sync donations', 'run sync', 'sync status', 'any pending sync items?', 'show pledges', 'who is behind on their pledge?', 'pledge history', 'monthly support total', 'export mailing list'."
 ---
 
 # Donor Sync — DonorHub Sync & Pledge Management
@@ -11,7 +11,7 @@ Trigger and monitor DonorHub sync operations, manage pledges, and export mailing
 
 **Sync:** "sync donations," "run sync," "sync status," "any pending sync items?," "resolve sync conflicts."
 
-**Pledges:** "show pledges," "[name]'s pledge," "create a pledge," "pledge frequencies."
+**Pledges:** "show pledges," "[name]'s pledge," "create a pledge," "pledge frequencies," "who is behind on their pledge," "pledge history," "monthly support total."
 
 **Export:** "export mailing list," "newsletter recipients."
 

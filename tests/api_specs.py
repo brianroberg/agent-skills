@@ -114,19 +114,17 @@ EXCLUDED_ENDPOINTS = {
     "GET /login": "Browser session auth — skills use the X-API-Key header, not a login form",
     "POST /login": "Browser session auth — skills use the X-API-Key header, not a login form",
     "GET /logout": "Browser session auth — skills use the X-API-Key header, not a login form",
-    # Unversioned aliases — legacy/convenience duplicates of the /api/v1 routes.
-    # Skills always use the /api/v1 form, which is the one the registry above covers.
-    "GET /contacts": "Unversioned alias of GET /api/v1/contacts",
-    "GET /contacts/{contact_id}": "Unversioned alias of GET /api/v1/contacts/{id}",
-    "GET /groups": "Unversioned alias of GET /api/v1/groups",
-    "GET /groups/{group_id}": "Unversioned alias of GET /api/v1/groups/{id}",
-    "GET /sync/pending": "Unversioned alias of GET /api/v1/sync/pending",
-    "GET /sync/status": "Unversioned alias of GET /api/v1/sync/status",
-    "POST /sync/trigger": "Unversioned alias of POST /api/v1/sync/trigger",
-    "POST /sync/pending/{item_id}/resolve": "Unversioned alias of POST /api/v1/sync/pending/{id}/resolve",
     # Web pages — sr-assistant's `web_*` routers, mounted with `require_login` (main.py at
     # ca0b7c1): HTML pages and their form posts, which take a browser session and refuse the
     # API key. Each reason names the API route that answers the same question, where there is one.
+    "GET /contacts": "Web page behind the login — skills use GET /api/v1/contacts",
+    "GET /contacts/{contact_id}": "Web page behind the login — skills use GET /api/v1/contacts/{id}",
+    "GET /groups": "Web page behind the login — skills use GET /api/v1/groups",
+    "GET /groups/{group_id}": "Web page behind the login — skills use GET /api/v1/groups/{id}",
+    "GET /sync/pending": "Web page behind the login — skills use GET /api/v1/sync/pending",
+    "GET /sync/status": "Web page behind the login — skills use GET /api/v1/sync/status",
+    "POST /sync/trigger": "Web form behind the login — skills use POST /api/v1/sync/trigger",
+    "POST /sync/pending/{item_id}/resolve": "Web form behind the login — skills use POST /api/v1/sync/pending/{id}/resolve",
     "GET /contacts/{contact_id}/gifts": "Web page behind the login — skills use GET /api/v1/gifts?contact_id= and /contacts/{id}/summary",
     "GET /contacts/{contact_id}/history": "Web page behind the login — skills use GET /api/v1/history?contact_id=",
     "GET /contacts/{contact_id}/pledges": "Web page behind the login — skills use GET /api/v1/pledges?contact_id= and /pledge-history",
@@ -142,7 +140,7 @@ EXCLUDED_ENDPOINTS = {
     "GET /mailing-list": "Web page behind the login — the page for the human-only POST /api/v1/export/mailing-list",
     "GET /mailing-list/download": "Web page behind the login — the human-only mailing-list export as a browser download",
     # Left to Brian — an API route the agent key can call today, on purpose not documented.
-    "DELETE /api/v1/pledge-history/{period_id}": "Cannot be undone: no route creates a period. sr-assistant#170 asks Brian to make it human-only; donor-sync says to hand it to him",
+    "DELETE /api/v1/pledge-history/{period_id}": "Cannot be undone: no route adds a period. sr-assistant#170 proposes making it human-only; donor-sync says to hand it to him",
     # Deprecated aliases — the same handler as the PATCH route, kept upstream for old callers
     # (sr-assistant#19). Skills document PATCH. When upstream retires the alias, the sync
     # test's stale-exclusion check fails and this entry goes.

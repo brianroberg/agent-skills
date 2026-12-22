@@ -124,8 +124,8 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "task_date": "2026-03-09" }
 ```
 
-Send only the keys you change, from the list under *Creating Tasks Manually*; an omitted key is
-untouched. `contact_ids`, when sent, **replaces** the task's whole contact list, so include every
+Send only the keys you change: `task_type_id`, `description`, `task_date`, `task_time`, `notes`,
+`status`, `is_thank`, `campaign_id` or `contact_ids`. An omitted key is untouched. `contact_ids`, when sent, **replaces** the task's whole contact list, so include every
 contact it should keep. A null `task_type_id`, `description`, `task_date`, `status` or `is_thank`
 is a 422. An unknown key is dropped with a 200, so read the task back and compare.
 
