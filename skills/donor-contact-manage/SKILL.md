@@ -1,16 +1,16 @@
 ---
 name: donor-contact-manage
-description: "Use when the user wants to create, update, or delete a contact in the donor system, or manage groups: 'add a new contact', 'update [name]'s address', 'create a group', 'add [name] to the [group] group', 'remove contact', 'manage groups'."
+description: "Use when the user wants to create, update, or delete a contact in the donor system, merge duplicates, or manage groups: 'add a new contact', 'update [name]'s address', 'merge these duplicate contacts', 'create a group', 'add [name] to the [group] group', 'remove contact', 'manage groups'."
 ---
 
 # Donor Contact Manage — Contact CRUD & Groups
 
-Create, update, and delete contacts in the donor management system, correct their
-addresses / emails / phones, and manage contact groups.
+Create, update and merge contacts in the donor management system, correct their
+addresses / emails / phones, and manage contact groups. Deleting a contact is Brian's.
 
 ## Invocation Triggers
 
-**Contacts:** "add a new contact," "create a contact for [name]," "update [name]'s address," "change [name]'s phone number," "delete [name]'s record."
+**Contacts:** "add a new contact," "create a contact for [name]," "update [name]'s address," "change [name]'s phone number," "merge [name]'s two records," "delete [name]'s record."
 
 **Groups:** "create a group," "show groups," "add [name] to [group]," "remove [name] from [group]."
 
@@ -45,9 +45,10 @@ merged 2026-10-23, dropped the column; a client that still sends it gets the sam
 
 ## Writes and the permission check
 
-**Send the write when Brian asked for that specific change.** Every write in this skill
-except the contact PUT is a plain request with the agent key; `PUT /api/v1/contacts/{id}`
-goes through its wrapper (see *Update a Contact's own fields*).
+**Send the write when Brian asked for that specific change.** The writes in this skill are
+plain requests with the agent key, with two exceptions: `PATCH /api/v1/contacts/{id}` goes through
+its wrapper (see *Update a Contact's own fields*), and a contact delete is for human keys (see
+*Delete a Contact*).
 
 **If the permission check refuses a write, do not retry it another way** (another tool, a
 script, a reworded command). Write out the exact change — route, ids and body — and hand
@@ -56,7 +57,8 @@ it to Brian.
 What that rests on: on 2026-09-24 the assistant sent these as raw `curl` from its main
 session, each named by Brian, and none was refused or needed approval — contact create and
 delete, address POST / PATCH / DELETE, group create / rename / delete, and adding and
-removing group members (the request log is in the commit that added this section). The
+removing group members (the request log is in the commit that added this section). The donor
+app has since closed the contact delete to the agent key (*Delete a Contact*). The
 email and phone routes were not tried. The permission check's rules are not known, so other
 sessions, subagents, untried routes and writes Brian did not name may be treated
 differently: a `POST /api/v1/sync/trigger` was refused on 2026-09-22 (sr-assistant#67,
@@ -120,7 +122,7 @@ Addresses, phones, and emails are optional — a contact can be created with jus
 
 ### Update a Contact's own fields
 
-`PUT /api/v1/contacts/{id}` is **partial** despite the verb: omitted fields are left alone
+`PATCH /api/v1/contacts/{id}` is partial: omitted fields are left alone
 (`exclude_unset` semantics, sr-assistant #19), an explicit JSON `null` clears a nullable
 field (`file_as: null` instead regenerates the label from the name fields, and `null` on
 a boolean such as `deceased` or `file_as_custom` is a 422). It
@@ -128,18 +130,19 @@ takes the contact's own fields only — `ContactUpdate` has no `addresses`, `pho
 `emails` keys, so a nested list in the body does not update those rows. Address, email
 and phone corrections go through the sub-resource routes in the next section.
 
-Send this PUT through the sanctioned wrapper, not raw `curl`: a raw PUT has been refused
-by the permission check before (recorded in `/workspace/TOOLS.md`), and the wrapper is
-pre-approved by an allow rule in `.claude/settings.local.json`:
+Send it through the sanctioned wrapper, not raw `curl`: a raw contact update has been refused
+by the permission check before (recorded in `/workspace/TOOLS.md`), and the wrapper backs the
+record up first. The wrapper still sends `PUT`, the deprecated alias of the same handler
+(sr-assistant `api/contacts.py`), so the update it makes is the one described here:
 
 ```
 /workspace/scripts/donor-update-contact.sh <contact_id> '<json_object>'
 ```
 
-It refuses a non-numeric id or a non-object body, backs the record up to
-`local/donor-backups/` first, then prints a field-level diff of what changed. **Read the
+It refuses a non-numeric id or a non-object body, saves the record to
+`local/donor-backups/`, sends the update, then prints a field-level diff of what changed. **Read the
 diff, not the status code** — the diff is what proves the write did only what was asked.
-Invoke it as a standalone Bash command (a compound command defeats the allow rule).
+Invoke it as a standalone Bash command, so the permission check sees only this script.
 The body is single-quoted, so an apostrophe in a value (O'Brien) would end the quote:
 write it as the JSON escape `\u0027` instead — `'{"last_name": "O\u0027Brien"}'` —
 which keeps the call a single standalone command.
@@ -228,33 +231,88 @@ non-primary row.
 
 **How to call them from here:** as plain requests, like the rest of this skill (see
 *Writes and the permission check*). The contact wrapper, `/workspace/scripts/donor-update-contact.sh`,
-is scoped to `PUT /api/v1/contacts/{id}` and cannot reach these routes, so diff by hand:
+updates the contact's own fields only and cannot reach these routes, so diff by hand:
 GET the collection before and after the write and compare the rows.
+
+### Merge a Duplicate Contact
+
+When one person has two contacts, merge the duplicate into the one to keep. **A merge cannot be
+undone, and nothing checks that the two are the same person:** merging two different
+supporters mixes their giving for good (sr-assistant#170). So:
+
+1. Merge only when Brian has named both contacts and which one to keep. If he has not said which,
+   show him both and ask.
+2. Read both contacts, each one's `GET /api/v1/contacts/{id}/summary` and each one's
+   `GET /api/v1/pledges?contact_id={id}&active_only=false`, and save the six reads under
+   `local/donor-backups/`. Then read the preview, which changes nothing:
+   ```
+   GET https://donor-management.fly.dev/api/v1/contacts/{id}/merge-preview?merge_id=43
+   Header: X-API-Key: [from TOOLS.md]
+   ```
+   `{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted.
+3. Compare the two contacts' own fields; the preview does not show them. List each field where the
+   duplicate has a value the kept contact lacks or contradicts, above all `never_ask`, `deceased`
+   and `send_newsletter`. Leave `notes` off the list: the merge adds the duplicate's notes itself.
+4. Before any write, ask Brian two things. Which value stands for each field on that list? And, if
+   the preview's `gifts`, `pledges` or `donor_links` is not 0, show him the two names and those
+   counts and get his yes to them. Tell him too that the duplicate's birthday and anniversary
+   dates, if it has any, cannot be read or kept through the API and go with it.
+5. Set the field values he chose on the kept contact with *Update a Contact's own fields*. The kept
+   contact's values are the ones that remain after the merge. Read the wrapper's diff and check
+   that each chosen value is now on the kept contact. If one is not (the wrapper, the API or the
+   permission check refused it), stop and tell Brian: do not send the merge until it is set.
+6. Send the merge:
+   ```
+   POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge
+   Header: X-API-Key: [from TOOLS.md]
+   Body: { "merge_id": 43 }
+   ```
+7. Check the result. The response carries the preview's counts plus `deleted_id`; compare the two.
+   A GET of the duplicate's id now answers 404. The kept contact's GET shows its addresses, emails,
+   phones and `external_donors`, but no gifts or pledges: read those from its summary (the lifetime
+   gift count should be the two earlier counts added together, reading a null as 0) and from
+   `GET /api/v1/pledges?contact_id={id}&active_only=false`, which should list every pledge of the
+   two earlier lists. If the POST's answer never arrived, GET the duplicate before sending again:
+   a 404 means the merge went through.
+
+**What moves:** the duplicate's gifts (with their splits), pledges and pledge history, and its
+DonorHub link (so the donor's future gifts land on the kept contact). These are moved without a
+duplicate check, so a donation recorded on both contacts is on the kept contact twice afterwards.
+History entries, tasks, groups and campaign targets move unless the kept contact already has the
+same link; addresses, emails and phones move unless the kept contact has an identical one. Where
+the kept contact has a primary address, email or phone, it stays primary. The duplicate's notes
+are added to the end of the kept contact's. Pending review items that name the duplicate are
+resolved or re-pointed at the kept contact (`items_resolved`, `items_repointed`).
+
+**What is lost:** the duplicate's own fields, such as names, spouse, church, dates and the
+`never_ask` and `deceased` flags. The kept contact's values win, even where they are blank. If
+the duplicate holds something worth keeping, steps 3 to 5 are where it is kept. The API does not
+return a contact's birthday or anniversary, so those cannot be compared or carried over from here;
+step 4 tells Brian.
+
+**Refusals**, from the preview or the merge, each changing nothing: 404 when either contact does
+not exist, 422 when the two ids are the same, and 409 when both hold an open-ended pledge (Brian
+decides which one ends first) or a record changed while the merge ran.
 
 ### Delete a Contact
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/contacts/{id}
-Header: X-API-Key: [from TOOLS.md]
 ```
 
-**Confirm before deleting, and say what will be lost.** A delete that succeeds also
-permanently deletes the contact's gifts (with their splits), pledges, addresses, emails
-and phones, and its DonorHub donor link, in the same request. Its history entries, tasks
-and groups are kept; the contact is unlinked from each of them. None of it can be undone.
-If the contact was linked to DonorHub, the next gift the DonorHub sync imports for that
-donor creates a new contact holding only a name. (sr-assistant `models/contact.py` at
-`b9d1f13`: those collections are `cascade="all, delete-orphan"`; history, tasks and
-groups are joined through link tables.) Before asking, check
-`GET /api/v1/contacts/{id}/summary` — its `giving` block has the lifetime gift count and
-total that the delete would remove.
+**Human keys only.** The agent key gets a 403 `Human write access required`, with or without
+`?force=true` (sr-assistant `api/contacts.py`, `require_human_write`). Do not retry it another way,
+such as deleting the contact's gifts or pledges first. For a duplicate, use *Merge a Duplicate
+Contact*. For anything else, write out the contact and the reason and hand it to Brian.
 
-**A contact with a gift linked to its DonorHub donor record cannot be deleted** at
-`b9d1f13` — and every gift the DonorHub sync imports is linked. The request fails with a
-500 (a foreign-key error between those gifts and the DonorHub donor link) and nothing is
-deleted (sr-assistant#69; reproduced against a copy of the server code, not tried on
-the live API). Do not work around it — for example by deleting the gifts or the link
-first; tell Brian.
+Tell him what the delete would take. It permanently deletes the contact's gifts (with their
+splits), pledges and pledge history, addresses, emails and phones, its DonorHub donor link and its
+place on campaign target lists. Its history
+entries, tasks and groups are kept; the contact is unlinked from each of them. A contact with
+any gift, pledge or DonorHub link is refused with a 409 unless he adds `?force=true`. If it was
+linked to DonorHub, the next gift the sync imports for that donor creates a new contact
+holding only a name. `GET /api/v1/contacts/{id}/summary` shows the lifetime gift count and
+total that would go.
 
 ## Group Operations
 
@@ -296,13 +354,14 @@ members), gets a 201 and is silently dropped (sr-assistant `schemas/group.py` at
 ### Update a Group
 
 ```
-PUT https://donor-management.fly.dev/api/v1/groups/{id}
+PATCH https://donor-management.fly.dev/api/v1/groups/{id}
 Header: X-API-Key: [from TOOLS.md]
 Body: { "name": "..." }
 ```
 
-Takes `name` and/or `parent_group_id`; omitted keys are left alone. Unknown keys are
-dropped silently, as on create.
+Takes `name` and/or `parent_group_id`; omitted keys are left alone. `parent_group_id: null`
+makes it a top-level group; a null `name` is a 422. A parent that does not exist, is the
+group itself or would make a cycle is a 400. Unknown keys are dropped silently, as on create.
 
 ### Delete a Group
 
@@ -340,7 +399,7 @@ Body: {
   This is by design.
 - Always diff a donor write; never trust the response status. The contact wrapper prints
   the diff for you; for every other write, GET the record before and after and compare.
-- `PUT /api/v1/contacts/{id}` updates the contact's own fields only and leaves omitted
+- `PATCH /api/v1/contacts/{id}` updates the contact's own fields only and leaves omitted
   fields alone; it does not touch addresses, phones or emails (`ContactUpdate` has no such
   keys; #46's `test_update_contact_cannot_touch_nested_rows` pins it). Those are corrected one row
   at a time through the sub-resource routes above (sr-assistant#46).
@@ -357,8 +416,10 @@ Base URL: `https://donor-management.fly.dev`
 GET    /api/v1/contacts              — search/list contacts (?search=query)
 GET    /api/v1/contacts/{id}         — contact detail
 POST   /api/v1/contacts              — create contact
-PUT    /api/v1/contacts/{id}         — update contact (partial; own fields only; via the wrapper)
-DELETE /api/v1/contacts/{id}         — delete contact
+PATCH  /api/v1/contacts/{id}         — update contact (own fields only; via the wrapper)
+GET    /api/v1/contacts/{id}/merge-preview — what a merge would move (?merge_id=N)
+POST   /api/v1/contacts/{id}/merge   — merge a duplicate into {id} and delete it
+DELETE /api/v1/contacts/{id}         — delete contact (human key only)
 ```
 
 **Contact addresses / emails / phones** (sr-assistant#46; see *Availability* above):
@@ -374,7 +435,7 @@ DELETE /api/v1/contacts/{contact_id}/{addresses|emails|phones}/{row_id}
 GET    /api/v1/groups                — list groups
 GET    /api/v1/groups/{id}           — group with members
 POST   /api/v1/groups                — create group
-PUT    /api/v1/groups/{id}           — update group
+PATCH  /api/v1/groups/{id}           — update group
 DELETE /api/v1/groups/{id}           — delete group
 POST   /api/v1/groups/{id}/contacts  — add contacts to group
 DELETE /api/v1/groups/{id}/contacts  — remove contacts from group

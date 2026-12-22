@@ -109,6 +109,21 @@ Search for each contact separately to get their IDs.
 Confirm simply:
 > Logged: Call with John Smith on Mar 2 — pledge renewal discussion
 
+### Correcting an Entry
+
+```
+PATCH https://donor-management.fly.dev/api/v1/history/{id}
+Header: X-API-Key: [from TOOLS.md]
+Body: { "notes": "John is renewing at $250/month" }
+```
+
+Send only the keys you change: `history_date`, `history_type_id`, `history_result_id`,
+`description`, `notes`, `is_thank`, `is_challenge`, `campaign_id` or `contact_ids`. An omitted key
+is untouched.
+`contact_ids`, when sent, **replaces** the entry's whole contact list, so include every contact
+it should keep. A null `history_date`, `history_type_id`, `is_thank` or `is_challenge` is a 422.
+An unknown key is dropped with a 200, so read the entry back and compare.
+
 ## Important Notes
 
 - Agent API keys cannot write `confidential_notes` — the field is silently dropped. Do not include it in the request body.
@@ -141,6 +156,6 @@ GET /api/v1/history/{id}            — get single history entry
 
 **Update/Delete:**
 ```
-PUT    /api/v1/history/{id}         — update history entry
+PATCH  /api/v1/history/{id}         — update history entry (send only the keys you change)
 DELETE /api/v1/history/{id}         — delete history entry
 ```

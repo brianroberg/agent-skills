@@ -103,6 +103,7 @@ Keep it concise. Offer to drill deeper: "Want to see the full giving history or 
 
 - Agent API keys do not return `confidential_notes` — this is by design for privacy. Do not mention or ask about confidential notes.
 - Search is case-insensitive and supports partial matching.
+- For a question about many contacts ("who hasn't given since …"), use the routes under *Many Contacts at Once* and *Giving Totals* in `donor-gifts`, not a loop of single reads.
 - The `/summary` endpoint is the most efficient way to get an overview — it computes stats server-side rather than requiring you to aggregate gifts manually.
 
 ## API Reference

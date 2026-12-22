@@ -119,10 +119,15 @@ Body: {
 ## Updating Tasks
 
 ```
-PUT https://donor-management.fly.dev/api/v1/tasks/{id}
+PATCH https://donor-management.fly.dev/api/v1/tasks/{id}
 Header: X-API-Key: [from TOOLS.md]
-Body: { "description": "...", "task_date": "...", "status": "..." }
+Body: { "task_date": "2026-03-09" }
 ```
+
+Send only the keys you change: `task_type_id`, `description`, `task_date`, `task_time`, `notes`,
+`status`, `is_thank`, `campaign_id` or `contact_ids`. An omitted key is untouched. `contact_ids`, when sent, **replaces** the task's whole contact list, so include every
+contact it should keep. A null `task_type_id`, `description`, `task_date`, `status` or `is_thank`
+is a 422. An unknown key is dropped with a 200, so read the task back and compare.
 
 ## Deleting Tasks
 
@@ -144,7 +149,7 @@ Base URL: `https://donor-management.fly.dev`
 GET    /api/v1/tasks              — list tasks (?status=, ?contact_id=)
 GET    /api/v1/tasks/{id}         — task detail
 POST   /api/v1/tasks              — create task
-PUT    /api/v1/tasks/{id}         — update task
+PATCH  /api/v1/tasks/{id}         — update task (send only the keys you change)
 DELETE /api/v1/tasks/{id}         — delete task
 GET    /api/v1/tasks/types        — list task types
 POST   /api/v1/tasks/{id}/complete — complete task

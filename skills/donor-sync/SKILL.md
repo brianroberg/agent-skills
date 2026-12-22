@@ -1,6 +1,6 @@
 ---
 name: donor-sync
-description: "Use when the user asks about syncing donations, DonorHub sync, sync status, pending sync items, pledges, mailing lists, or export: 'sync donations', 'run sync', 'sync status', 'any pending sync items?', 'show pledges', 'export mailing list'."
+description: "Use when the user asks about syncing donations, DonorHub sync, sync status, pending sync items, pledges, monthly support totals, mailing lists, or export: 'sync donations', 'run sync', 'sync status', 'any pending sync items?', 'show pledges', 'who is behind on their pledge?', 'pledge history', 'monthly support total', 'export mailing list'."
 ---
 
 # Donor Sync — DonorHub Sync & Pledge Management
@@ -11,15 +11,15 @@ Trigger and monitor DonorHub sync operations, manage pledges, and export mailing
 
 **Sync:** "sync donations," "run sync," "sync status," "any pending sync items?," "resolve sync conflicts."
 
-**Pledges:** "show pledges," "[name]'s pledge," "create a pledge," "pledge frequencies."
+**Pledges:** "show pledges," "[name]'s pledge," "create a pledge," "pledge frequencies," "who is behind on their pledge," "pledge history," "monthly support total."
 
 **Export:** "export mailing list," "newsletter recipients."
 
 ## Writes and the permission check
 
 **Send the write when Brian asked for that specific change.** The writes in this skill are
-triggering a sync or an address pull, resolving a pending item, and creating, updating,
-deactivating or deleting a pledge.
+triggering a sync or an address pull, resolving a pending item, creating, updating,
+deactivating or deleting a pledge, and correcting a pledge period.
 
 **If the permission check refuses a write, do not retry it another way** (another tool, a
 script, a reworded command). Write out the exact request — route, ids and body — and hand
@@ -218,6 +218,84 @@ Header: X-API-Key: [from TOOLS.md]
 
 Only for pledges created in error. Prefer deactivating for pledges that have ended naturally.
 
+Deleting a pledge also deletes the periods of its history that this app recorded (TntConnect's
+imported periods stay, tied to no pledge), and the API has no route that adds a period directly
+(creating or changing a pledge records its own). So do not delete and re-create a pledge to fix
+its terms: use *Update a Pledge* with `correction: true`. The API refuses the delete with a 409
+only while a gift split carries the pledge's `promise_id`. At sr-assistant `ca0b7c1` the sync
+writes no splits, so the pledge of a donor whose gifts all came from the sync is deleted without
+a refusal: check that it is the one Brian means first.
+
+### Pledge Totals
+
+```
+GET https://donor-management.fly.dev/api/v1/pledges/summary?since=2026-07-01
+Header: X-API-Key: [from TOOLS.md]
+```
+
+Monthly support in force: `count`, `active_monthly_equivalent`, `by_frequency` and
+`count_by_state`. The optional `since` adds `new_count_since` and `new_monthly_since`, the
+pledges whose `start_date` is on or after that day. A raise to an existing pledge is not
+counted there. "In force" means not ended: the total includes pledges not yet started (`pending`)
+and pledges with no gift yet (`outstanding`); `count_by_state` gives the counts.
+
+The optional `as_of` grades today's pledge rows as of another day; it is not a record of that
+day. It leaves out pledges whose `end_date` is before that day and counts only gifts dated on or
+before it. It uses each pledge's amount, frequency and `awaiting_first_gift_since` as they are
+now, and a pledge that started after that day is still counted, as `pending`. So for a past day
+`active_monthly_equivalent` is not the support that was in force then. For what one contact's
+pledge was on a past day, read *Pledge History*.
+
+### Fulfillment Report
+
+```
+GET https://donor-management.fly.dev/api/v1/pledges/fulfillment
+Header: X-API-Key: [from TOOLS.md]
+```
+
+"Whose pledge is behind?" in one read: every pledge in force, in a `groups` list. Each entry has
+`key`, `label`, `count`, `monthly_equivalent` and `rows`; the keys are `61+`, `31-60`, `1-30` (days
+late), `no_gifts`, `not_yet_due` and `pending`. The `1-30` group is inside the 30-day grace, so
+those pledges read `current` elsewhere. Check `gifts_synced_at` before calling anyone late: a
+donor can look late only because gifts have not been synced since. Takes `as_of` too, with the
+limits given under *Pledge Totals*: a pledge raised since that day can read `no_gifts` there.
+
+### Pledge History
+
+The periods a contact's pledges have run through: each amount and frequency, and when it held.
+
+```
+GET https://donor-management.fly.dev/api/v1/pledge-history?contact_id={id}
+Header: X-API-Key: [from TOOLS.md]
+```
+
+`contact_id` is required. Rows come newest first; `recorded_to: null` means the period runs on,
+and `promise_id` is the pledge it belongs to (null for a TntConnect period that no pledge holds).
+
+**A donor changed their giving?** Use *Update a Pledge*, which records the new period itself.
+Edit a period only when the history is wrong:
+
+```
+PATCH https://donor-management.fly.dev/api/v1/pledge-history/{id}
+Header: X-API-Key: [from TOOLS.md]
+Body: { "recorded_from": "2026-03-01" }
+```
+
+The `{id}` is the period's, not the pledge's. The keys it takes are `amount`, `frequency_id`,
+`recorded_from`, `recorded_to` (dates; `recorded_to: null` deletes the end) and `campaign_id`;
+any other key is a 422. A period edit can change the pledge row. Editing the period that holds a
+pledge's current terms corrects the pledge too: `amount` or `frequency_id` changes the pledge's,
+and `recorded_to` sets its `end_date` (a date ends the pledge, `null` reopens it). Moving
+`recorded_from` on a pledge's first period can move the pledge's `start_date`, and moving the day
+of a raise can move `awaiting_first_gift_since`. `campaign_id` changes the period only. Moving a
+start or end also moves the neighbouring period's date with it. So read the contact's history
+and pledges back afterwards. A 409 means the change would make the
+history contradict itself, or leave the contact with two open-ended pledges; its `detail`
+says which, and nothing is saved.
+
+**Do not delete a period.** The API has no route that adds one directly, so a deleted period could
+not be put back (sr-assistant#170). Write out which period and why, and hand it to Brian.
+
 ## Export
 
 ### Mailing List
@@ -257,6 +335,10 @@ PATCH  /api/v1/pledges/{id}            — update pledge (send only the keys you
 DELETE /api/v1/pledges/{id}            — delete pledge
 GET    /api/v1/pledges/frequencies     — list pledge frequencies
 POST   /api/v1/pledges/{id}/deactivate — mark pledge inactive
+GET    /api/v1/pledges/summary         — monthly support in force (?since=, ?as_of=)
+GET    /api/v1/pledges/fulfillment     — pledges in force by lateness (?as_of=)
+GET    /api/v1/pledge-history          — a contact's pledge periods (?contact_id= required)
+PATCH  /api/v1/pledge-history/{id}     — correct a period ({id} is the period's)
 ```
 
 **Export:**

@@ -24,7 +24,8 @@ GET https://donor-management.fly.dev/api/v1/gifts
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Returns all gifts. Filter by contact:
+Returns the newest 100 by default. Page with `skip` and `limit` (at most 500), one request at a
+time; for a total, use *Giving Totals*. Filter by contact:
 
 ```
 GET https://donor-management.fly.dev/api/v1/gifts?contact_id={id}
@@ -54,8 +55,56 @@ Returns:
 - Year-to-date giving
 - Last 12-month giving
 - Last gift date and amount
-- Average gift amount
 - Active pledge totals
+
+### Giving Totals
+
+Totals by period, or by donor, without adding up gifts by hand:
+
+```
+GET https://donor-management.fly.dev/api/v1/giving/totals?group_by=month&from_date=2026-01-01&to_date=2026-12-31
+Header: X-API-Key: [from TOOLS.md]
+```
+
+`group_by` is required: `month`, `year` or `contact`. Both dates are inclusive and optional.
+With both, a month or year table has a row for every period, zeros included; with one missing
+it lists only periods with gifts. `exclude_deceased=true` and `exclude_never_ask=true` leave
+those contacts' gifts out, and `contact_id` (repeatable) keeps only the contacts named.
+
+The response's `rows` list has one row per period or contact. Each carries `period` (or `contact_id` and `file_as`), `total` (a string), `gift_count` and
+`donor_count`. A reversal is a negative gift and nets against the one it reverses.
+
+`compare=previous_year` needs both dates and adds `prior_total`, `prior_gift_count` and
+`prior_donor_count` for the same window a year earlier. With `group_by=contact` it also lists
+donors who gave then and not now, with `total` zero: that is the lapsed-donor list.
+
+### Many Contacts at Once
+
+One row per contact with the `giving` and `activity` figures of the summary above (pledges are
+not included). Use it for "who hasn't given since …" or "who have I had no personal contact with
+this year" instead of reading contacts one by one:
+
+```
+GET https://donor-management.fly.dev/api/v1/contacts/summaries?last_gift_before=2025-12-31&exclude_deceased=true&sort=lifetime_total&order=desc&limit=500
+Header: X-API-Key: [from TOOLS.md]
+```
+
+Filters combine with AND, and each date includes the day named:
+- **Giving:** `last_gift_after`, `last_gift_before`, `never_given`, `min_twelve_month_total`,
+  `monthly_streak_since` (a date), `yearly_streak_since` (a year). `last_gift_before` leaves out
+  contacts who have never given; ask for those in a request of its own with `never_given=true`,
+  without `last_gift_before`.
+- **Activity:** `last_ask_before`, `last_contact_before`. `last_ask_before` includes contacts
+  never asked; an ask counts only if its history entry was flagged `is_challenge`.
+  `last_contact_before` reads `last_personal_contact_date`: the newest history entry whose type
+  counts as a call, letter or visit (newsletter mailings are left out, and as seeded the Email,
+  Text and Note types do not count). It includes contacts with no such entry. It is not "last
+  called": for calls, read `activity.last_call_date` on each row.
+- **Who:** `contact_id` (repeatable), `exclude_deceased`, `exclude_never_ask`.
+
+`sort` takes `file_as` or a figure's name. Page with `skip` and `limit` (default 100, at most 500),
+one request at a time: every page recomputes the whole table. `include=totals_by_year` adds
+each contact's giving by calendar year.
 
 ## Pledges
 
@@ -113,7 +162,8 @@ February 2026 migration (the script reads the live table and falls back to this 
 | 8 | Weekly | 0.23 |
 | 9 | Fortnightly | 0.46 |
 
-Pledge writes (create, raise, end) are in `donor-sync`.
+Pledge writes (create, raise, end), pledge totals, the fulfillment report and the pledge history
+are in `donor-sync`.
 
 ## Campaigns
 
@@ -152,11 +202,23 @@ no date parameter, so a figure as of a past date is not available from it) and t
 
 A gift gets its label when it is created: `POST /api/v1/gifts` (under *Recording Manual
 Gifts*) takes a `splits` array, each entry `{"campaign_id": 900010, "amount": 500.00}`
-(a split may also carry `promise_id`, applying that same split to a pledge; the two keys
-go together on one split when an appeal gift is also a pledge gift). The gift update,
-`PATCH /api/v1/gifts/{id}`, has no `splits` field, so a gift recorded without one stays
-unattributed short of deleting and re-creating it; when Brian asks for a gift "under" an
-appeal, send the split in the POST.
+(a split may instead carry `promise_id`, applying it to a pledge). The create route accepts both
+keys on one split, but do not send both: the app's rule is that a pledge's gifts are not linked
+to a campaign, the pledge is, and the link route below refuses that combination. Put the
+campaign on the pledge. When Brian asks for a gift "under" an appeal, send the split in the
+POST. A gift already recorded, synced ones included, is linked with its own route:
+
+```
+PATCH https://donor-management.fly.dev/api/v1/gifts/{id}/campaign
+Header: X-API-Key: [from TOOLS.md]
+Body: { "campaign_id": 900010 }
+```
+
+`campaign_id` is required; `null` unlinks. A gift with no split gets one for its full amount;
+a gift with one split has that split's campaign set, replacing any it had. It is a 409 when
+the gift has two or more splits, and a 409 when linking a gift whose one split pays a pledge (put
+the campaign on the pledge instead); `null` still unlinks such a split. An unknown campaign is a
+400. A refusal changes nothing.
 
 Attribution changes how the pledge standing reads the gift (TntConnect's rule, in the
 API's commitment-status service): a campaign-linked gift counts toward a pledge whose
@@ -181,6 +243,21 @@ GET /api/v1/history?campaign_id=900010
 GET /api/v1/tasks?campaign_id=900010
 Header: X-API-Key: [from TOOLS.md]
 ```
+
+A campaign can also hold **targets**, the contacts it means to ask:
+
+```
+GET    https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
+POST   https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
+DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}/targets/{contact_id}
+Header: X-API-Key: [from TOOLS.md]
+Body (POST): { "contact_ids": [42, 43] }
+```
+
+The POST takes 1 to 500 ids and answers with the campaign's whole target list; a contact
+already on it stays as it was. An unknown contact is a 400 that names it, and nothing is added.
+The DELETE takes one contact off (204; 404 if it was not a target). Whatever that contact's
+gifts and history entries already carry stays attributed.
 
 An ask counts in the summary's `challenge` and `distinct_contacts_asked` when the history
 entry carries `is_challenge: true` as well as `campaign_id`; with `campaign_id` alone it
@@ -220,10 +297,8 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "is_active": false }
 ```
 
-PATCH is the update verb (sr-assistant#19). A `PUT` to the same path is a deprecated alias
-of the same handler, here and on the gift, history, task and pledge update routes, so the
-`PUT` routes shown in *Updating Gifts*, `donor-log`, `donor-tasks` and `donor-sync` still work.
-An omitted key is untouched, and an explicit null for `description`, `begin_date`,
+PATCH is the update verb (sr-assistant#19). `PUT` is a deprecated alias of the same handler for a
+contact, gift, history entry, task, group, pledge or campaign. An omitted key is untouched, and an explicit null for `description`, `begin_date`,
 `end_date` or `goal` clears it. A null `name` or `is_active` is a 422.
 
 ```
@@ -231,16 +306,15 @@ DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Deletes the campaign row itself (204). While a gift split, pledge, history entry or task
-still references it the API refuses with 409; its `detail` names each kind of referrer in
-prose (history entries, pledges, tasks, gift splits) with what can be done about it, and
-the attributions are not nulled. A second 409, "still referenced by rows written after the
+Deletes the campaign and its target list (204). While a gift split, pledge, pledge period,
+history entry or task still references it the API refuses with 409; its `detail` names each
+kind of referrer with the route that moves it, and the attributions are not nulled. A second 409, "still referenced by rows written after the
 reference check", means a reference landed mid-delete: retry once those rows are
-reassigned. Pledges, history entries and tasks can be moved off it with their own PATCH
-(`campaign_id`; the 409's hint names the `PUT` alias, which works too); a gift split cannot
-be re-pointed through the API (the 409 says so), so a gift under the campaign stays there
-short of deleting and re-creating the gift, which *Deleting Gifts* rules out for a synced one. To retire an appeal that has
-activity under it, set `is_active: false` instead.
+reassigned. Pledges, history entries, tasks and pledge periods are moved off it with their own
+PATCH (`campaign_id`), and a gift with `PATCH /api/v1/gifts/{id}/campaign`. A gift with two or
+more splits cannot be changed through the API, short of deleting and re-creating it, which
+*Deleting Gifts* rules out for a synced one. To retire an appeal that has activity under it,
+set `is_active: false` instead.
 
 ## Recording Manual Gifts
 
@@ -286,12 +360,17 @@ Body: {
 ## Updating Gifts
 
 ```
-PUT https://donor-management.fly.dev/api/v1/gifts/{id}
+PATCH https://donor-management.fly.dev/api/v1/gifts/{id}
 Header: X-API-Key: [from TOOLS.md]
 Body: { "memo": "...", "payment_method": "..." }
 ```
 
-Only `memo` and `payment_method` are updatable on existing gifts. Amount and date changes require deleting and re-creating.
+Send only the keys you change; an omitted key is untouched. The route also takes `gift_date` and
+`amount`, for a mistake in a gift entered by hand; an `amount` below the sum of the gift's
+splits is a 422. **Do not change either on a synced gift** (one with `external_gift_code` set):
+the next DonorHub sync sees the gift as already imported and does not put the real values back
+(sr-assistant#170). Tell Brian what looks wrong instead. An unknown key, `splits` included, is
+dropped with a 200, so read the gift back and compare.
 
 ## Deleting Gifts
 
@@ -300,7 +379,7 @@ DELETE https://donor-management.fly.dev/api/v1/gifts/{id}
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Only for manual gifts entered in error. Never delete synced gifts (those with `external_gift_code` set) — the sync will re-import them.
+Only for manual gifts entered in error. Never delete synced gifts (those with `external_gift_code` set): the API refuses with a 409, its `?force=true` override is for human keys, and the sync brings a deleted gift back only if it is dated within about its last 30 days.
 
 ## Presentation
 
@@ -332,11 +411,14 @@ Base URL: `https://donor-management.fly.dev`
 GET /api/v1/gifts                   — list gifts (?contact_id=N)
 GET /api/v1/gifts/{id}              — gift detail (with splits)
 GET /api/v1/contacts/{id}/summary   — computed giving stats
+GET /api/v1/contacts/summaries      — the same figures, one row per contact, filtered
+GET /api/v1/giving/totals           — totals by month, year or contact (?group_by=)
 GET /api/v1/pledges                 — list pledges (?contact_id=N&active_only=false)
 GET /api/v1/pledges/frequencies     — frequency ids → names (table above)
 GET /api/v1/campaigns               — list campaigns (?is_active=true|false)
 GET /api/v1/campaigns/{id}          — campaign detail
 GET /api/v1/campaigns/{id}/summary  — asks, commitments and gifts attributed to a campaign
+GET /api/v1/campaigns/{id}/targets  — contacts the campaign means to ask
 ```
 
 `?campaign_id=N` also filters `GET /api/v1/gifts`, `/pledges`, `/history` and `/tasks`.
@@ -344,9 +426,12 @@ GET /api/v1/campaigns/{id}/summary  — asks, commitments and gifts attributed t
 **Write:**
 ```
 POST   /api/v1/gifts                — create manual gift
-PUT    /api/v1/gifts/{id}           — update gift (memo, payment_method only)
+PATCH  /api/v1/gifts/{id}           — update gift (send only the keys you change)
+PATCH  /api/v1/gifts/{id}/campaign  — link a gift to a campaign (null unlinks)
 DELETE /api/v1/gifts/{id}           — delete gift
 POST   /api/v1/campaigns            — create campaign (201)
 PATCH  /api/v1/campaigns/{id}       — update campaign (omitted keys untouched)
 DELETE /api/v1/campaigns/{id}       — delete campaign (204; 409 while anything references it)
+POST   /api/v1/campaigns/{id}/targets — add target contacts
+DELETE /api/v1/campaigns/{id}/targets/{contact_id} — take one off
 ```

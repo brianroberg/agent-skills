@@ -5,7 +5,7 @@ contact address/email/phone sub-resources) and to facts already true of the
 deployed donor API: the address keys are ``street_address`` / ``postal_code``
 (the live ``AddressCreate`` schema has no ``street`` / ``zip`` key, and does not
 forbid unknown keys, so the old keys were dropped silently on create), the type
-strings are a fixed list with no ``work``, and ``PUT /api/v1/contacts/{id}``
+strings are a fixed list with no ``work``, and the contact update
 takes no nested arrays at all. Also pins what a contact delete destroys, the group
 body keys and the ``confidential_notes`` scope to sr-assistant ``b9d1f13``, and the
 write/permission rule to the live test of 2026-09-24 (agent-skills PR #15).
@@ -161,14 +161,66 @@ def test_contact_delete_names_what_it_destroys():
                 assert lost not in sentence, f"says a contact's {lost} survive a delete: {sentence!r}"
 
 
-def test_contact_delete_states_the_synced_gift_failure():
-    """At b9d1f13, gifts.external_donor_id has no ORM relationship, so deleting a contact with
-    a sync-imported gift deletes external_donors first and fails the foreign key: a 500, and
-    nothing is deleted (reproduced against a copy of the server, 2026-09-24)."""
+def test_contact_delete_is_human_only():
+    """api/contacts.py delete_contact depends on require_human_write (sr-assistant#171): the
+    agent key gets 403 "Human write access required", with or without ?force=true."""
     section = " ".join(_section(_text(), "Delete a Contact").split())
-    assert re.search(r"(?i)cannot be deleted", section) and "500" in section, (
-        "does not say a contact with DonorHub-imported gifts cannot be deleted"
+    assert "403" in section and "Human write access required" in section, "does not say the agent key gets a 403"
+    assert re.search(r"(?i)do not retry it another way", section) and re.search(r"(?i)hand it to Brian", section)
+    assert "Merge a Duplicate Contact" in section, "does not point at the merge for a duplicate"
+    assert "human key only" in _section(_text(), "API Reference"), "the API Reference does not mark the delete human-only"
+
+
+def test_merge_is_previewed_confirmed_and_described_as_final():
+    """api/contacts.py merge_contact and services/contact_merge.py; sr-assistant#170 item 1:
+    nothing checks that the two are duplicates, and no route moves a gift back."""
+    section = " ".join(_section(_text(), "Merge a Duplicate Contact").split())
+    preview = section.index("/api/v1/contacts/{id}/merge-preview?merge_id=")
+    assert preview < section.index("POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge"), (
+        "the preview does not come before the merge"
     )
+    assert re.search(r"(?i)cannot be undone", section), "does not say a merge cannot be undone"
+    assert re.search(r"(?i)nothing checks that the two are the same person", section)
+    assert re.search(r"(?i)named both contacts and which one to keep", section), "does not say who picks the kept contact"
+    assert re.search(r"`gifts`, `pledges` or `donor_links`[^.]*yes", section), "no confirmation when giving would move"
+    assert re.search(r"never_ask", section), "does not say the duplicate's own flags are lost"
+    assert re.search(r"409[^.]*open-ended pledge", section), "does not name the two-open-pledges refusal"
+
+
+def _merge_section() -> str:
+    return " ".join(_section(_text(), "Merge a Duplicate Contact").split())
+
+
+def test_merge_asks_about_both_the_fields_and_the_giving_before_any_write():
+    """contact_merge.py: "the kept contact's own fields win", and the preview returns counts only,
+    so a duplicate marked never_ask would lose the mark without a question."""
+    section = _merge_section()
+    save = section.index("local/donor-backups/")
+    compare = section.index("Compare the two contacts' own fields")
+    ask = section.index("Before any write, ask Brian")
+    giving = section.index("get his yes")
+    set_fields = section.index("Set the field values he chose on the kept contact")
+    post = section.index("POST https://")
+    assert save < compare < ask < giving < set_fields < post
+    for flag in ("`never_ask`", "`deceased`", "`send_newsletter`"):
+        assert flag in section[compare:ask], f"the comparison does not name {flag}"
+    # A field write the wrapper, the API or the permission check refused must hold the merge.
+    assert re.search(r"stop and tell Brian: do not send the merge until it is set", section[set_fields:post])
+    # models/contact.py has the dates; no API schema does.
+    assert re.search(r"birthday and anniversary", section[ask:set_fields])
+    assert "active_only=false" in section[:save], "the pledges are not saved before the merge"
+
+
+def test_merge_says_which_contact_goes_what_moves_and_what_is_lost():
+    section = _merge_section()
+    assert "`{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted" in section
+    moves, lost = section.index("**What moves:**"), section.index("**What is lost:**")
+    refusals = section.index("**Refusals**")
+    assert moves < lost < refusals
+    # contact_merge.py moves every gift, pledge and donor link; only links and contact details are compared.
+    assert re.search(r"moved without a duplicate check", section[moves:lost])
+    for flag in ("`never_ask`", "`deceased`"):
+        assert flag in section[lost:refusals], f"{flag} is not under what is lost"
 
 
 def test_group_bodies_use_only_group_schema_keys():
