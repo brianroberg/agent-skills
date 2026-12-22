@@ -1,16 +1,16 @@
 ---
 name: donor-contact-manage
-description: "Use when the user wants to create, update, or delete a contact in the donor system, or manage groups: 'add a new contact', 'update [name]'s address', 'create a group', 'add [name] to the [group] group', 'remove contact', 'manage groups'."
+description: "Use when the user wants to create, update, or delete a contact in the donor system, merge duplicates, or manage groups: 'add a new contact', 'update [name]'s address', 'merge these duplicate contacts', 'create a group', 'add [name] to the [group] group', 'remove contact', 'manage groups'."
 ---
 
 # Donor Contact Manage — Contact CRUD & Groups
 
-Create, update, and delete contacts in the donor management system, correct their
-addresses / emails / phones, and manage contact groups.
+Create, update and merge contacts in the donor management system, correct their
+addresses / emails / phones, and manage contact groups. Deleting a contact is Brian's.
 
 ## Invocation Triggers
 
-**Contacts:** "add a new contact," "create a contact for [name]," "update [name]'s address," "change [name]'s phone number," "delete [name]'s record."
+**Contacts:** "add a new contact," "create a contact for [name]," "update [name]'s address," "change [name]'s phone number," "merge [name]'s two records," "delete [name]'s record."
 
 **Groups:** "create a group," "show groups," "add [name] to [group]," "remove [name] from [group]."
 
@@ -56,7 +56,8 @@ it to Brian.
 What that rests on: on 2026-09-24 the assistant sent these as raw `curl` from its main
 session, each named by Brian, and none was refused or needed approval — contact create and
 delete, address POST / PATCH / DELETE, group create / rename / delete, and adding and
-removing group members (the request log is in the commit that added this section). The
+removing group members (the request log is in the commit that added this section). The donor
+app has since closed the contact delete to the agent key (*Delete a Contact*). The
 email and phone routes were not tried. The permission check's rules are not known, so other
 sessions, subagents, untried routes and writes Brian did not name may be treated
 differently: a `POST /api/v1/sync/trigger` was refused on 2026-09-22 (sr-assistant#67,
@@ -232,30 +233,63 @@ non-primary row.
 updates the contact's own fields only and cannot reach these routes, so diff by hand:
 GET the collection before and after the write and compare the rows.
 
+### Merge a Duplicate Contact
+
+When one person has two contacts, merge the duplicate into the one to keep. **A merge cannot be
+undone, and nothing checks that the two are the same person:** merging two different
+supporters mixes their giving for good (sr-assistant#170). So:
+
+1. Merge only when Brian has named both contacts and which one to keep. If he has not said which,
+   show him both and ask.
+2. Read both contacts, then the preview. It changes nothing:
+   ```
+   GET https://donor-management.fly.dev/api/v1/contacts/{id}/merge-preview?merge_id=43
+   Header: X-API-Key: [from TOOLS.md]
+   ```
+   `{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted.
+3. If the preview's `gifts`, `pledges` or `donor_links` is not 0, show Brian the two names and those
+   counts and get his yes to them before going on.
+4. Send the merge:
+   ```
+   POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge
+   Header: X-API-Key: [from TOOLS.md]
+   Body: { "merge_id": 43 }
+   ```
+5. Read the kept contact back and compare it with the preview's counts.
+
+**What moves:** gifts with their splits, pledges and their history, the DonorHub link (so the
+donor's future gifts land on the kept contact), history entries, tasks, groups, campaign
+targets, addresses, emails and phones. Exact repeats of what the kept contact already has are
+dropped, and its primary address, email and phone stay primary. The duplicate's notes are
+added to the end of the kept contact's.
+
+**What is lost:** the duplicate's own fields, such as names, spouse, church, dates and the
+`never_ask` and `deceased` flags. The kept contact's values win, even where they are blank. If
+the duplicate holds something worth keeping, tell Brian before the merge, and set it with
+*Update a Contact's own fields*.
+
+**Refusals**, each changing nothing: 404 when either contact does not exist, 422 when the two ids
+are the same, and 409 when both hold an open-ended pledge (Brian decides which one ends first)
+or a record changed while the merge ran.
+
 ### Delete a Contact
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/contacts/{id}
-Header: X-API-Key: [from TOOLS.md]
 ```
 
-**Confirm before deleting, and say what will be lost.** A delete that succeeds also
-permanently deletes the contact's gifts (with their splits), pledges, addresses, emails
-and phones, and its DonorHub donor link, in the same request. Its history entries, tasks
-and groups are kept; the contact is unlinked from each of them. None of it can be undone.
-If the contact was linked to DonorHub, the next gift the DonorHub sync imports for that
-donor creates a new contact holding only a name. (sr-assistant `models/contact.py` at
-`b9d1f13`: those collections are `cascade="all, delete-orphan"`; history, tasks and
-groups are joined through link tables.) Before asking, check
-`GET /api/v1/contacts/{id}/summary` — its `giving` block has the lifetime gift count and
-total that the delete would remove.
+**Human keys only.** The agent key gets a 403 `Human write access required`, with or without
+`?force=true` (sr-assistant `api/contacts.py`, `require_human_write`). Do not retry it another way,
+such as deleting the contact's gifts or pledges first. For a duplicate, use *Merge a Duplicate
+Contact*. For anything else, write out the contact and the reason and hand it to Brian.
 
-**A contact with a gift linked to its DonorHub donor record cannot be deleted** at
-`b9d1f13` — and every gift the DonorHub sync imports is linked. The request fails with a
-500 (a foreign-key error between those gifts and the DonorHub donor link) and nothing is
-deleted (sr-assistant#69; reproduced against a copy of the server code, not tried on
-the live API). Do not work around it — for example by deleting the gifts or the link
-first; tell Brian.
+Tell him what the delete would take. It permanently deletes the contact's gifts (with their
+splits), pledges, addresses, emails and phones, and its DonorHub donor link. Its history
+entries, tasks and groups are kept; the contact is unlinked from each of them. A contact with
+any gift, pledge or DonorHub link is refused with a 409 unless he adds `?force=true`. If it was
+linked to DonorHub, the next gift the sync imports for that donor creates a new contact
+holding only a name. `GET /api/v1/contacts/{id}/summary` shows the lifetime gift count and
+total that would go.
 
 ## Group Operations
 
@@ -360,7 +394,9 @@ GET    /api/v1/contacts              — search/list contacts (?search=query)
 GET    /api/v1/contacts/{id}         — contact detail
 POST   /api/v1/contacts              — create contact
 PATCH  /api/v1/contacts/{id}         — update contact (own fields only; via the wrapper)
-DELETE /api/v1/contacts/{id}         — delete contact
+GET    /api/v1/contacts/{id}/merge-preview — what a merge would move (?merge_id=N)
+POST   /api/v1/contacts/{id}/merge   — merge a duplicate into {id} and delete it
+DELETE /api/v1/contacts/{id}         — delete contact (human key only)
 ```
 
 **Contact addresses / emails / phones** (sr-assistant#46; see *Availability* above):

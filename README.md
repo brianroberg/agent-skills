@@ -49,7 +49,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 | `/regression-test` | Browser regression pass against a seeded, never-production server before a UI-touching PR is called ready (regression-kit) | Local/CI run; records on the PR |
 | `/review-loop` | The adversarial review loop before any PR is called ready: depth by diff, fix per commit, two-round cap, labels and review record on the PR | Writes PR labels and comments |
 | `/donor-sync` | Trigger DonorHub sync, manage pledges, export mailing lists | Read/Write |
-| `/donor-contact-manage` | Create, update, delete contacts and manage groups | Write |
+| `/donor-contact-manage` | Create, update and merge contacts; manage groups | Write |
 
 ### Utility Skills
 | Skill | Description |
@@ -213,7 +213,7 @@ agent-skills/
 │   ├── calendar-update-event/
 │   ├── calendar-weekly-briefing/
 │   ├── donor-ask/                # Query donors and contacts
-│   ├── donor-contact-manage/     # Contact CRUD and group management
+│   ├── donor-contact-manage/     # Contacts, merging duplicates, groups
 │   ├── donor-gifts/              # Giving data and manual gift entry
 │   ├── donor-log/                # Log interactions with donors
 │   ├── donor-sync/               # DonorHub sync and pledge management

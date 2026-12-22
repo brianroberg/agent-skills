@@ -15,6 +15,8 @@ DONOR_ENDPOINTS = {
     # are in EXCLUDED_ENDPOINTS.
     "PATCH /api/v1/contacts/{id}": {"description": "Update contact (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/contacts/{id}": {"description": "Delete contact", "domain": "donor"},
+    "GET /api/v1/contacts/{id}/merge-preview": {"description": "What merging a duplicate into this contact would move (?merge_id=)", "domain": "donor"},
+    "POST /api/v1/contacts/{id}/merge": {"description": "Merge a duplicate into this contact and delete it", "domain": "donor"},
     # Contact sub-resources — brianroberg/sr-assistant#46 (merged as b9d1f13, live 2026-09-24).
     "GET /api/v1/contacts/{contact_id}/addresses": {"description": "List a contact's addresses", "domain": "donor"},
     "POST /api/v1/contacts/{contact_id}/addresses": {"description": "Add an address (201)", "domain": "donor"},

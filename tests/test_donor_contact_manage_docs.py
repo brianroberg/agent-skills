@@ -161,14 +161,27 @@ def test_contact_delete_names_what_it_destroys():
                 assert lost not in sentence, f"says a contact's {lost} survive a delete: {sentence!r}"
 
 
-def test_contact_delete_states_the_synced_gift_failure():
-    """At b9d1f13, gifts.external_donor_id has no ORM relationship, so deleting a contact with
-    a sync-imported gift deletes external_donors first and fails the foreign key: a 500, and
-    nothing is deleted (reproduced against a copy of the server, 2026-09-24)."""
+def test_contact_delete_is_human_only():
+    """api/contacts.py delete_contact depends on require_human_write (sr-assistant#171): the
+    agent key gets 403 "Human write access required", with or without ?force=true."""
     section = " ".join(_section(_text(), "Delete a Contact").split())
-    assert re.search(r"(?i)cannot be deleted", section) and "500" in section, (
-        "does not say a contact with DonorHub-imported gifts cannot be deleted"
-    )
+    assert "403" in section and "Human write access required" in section, "does not say the agent key gets a 403"
+    assert re.search(r"(?i)do not retry it another way", section) and re.search(r"(?i)hand it to Brian", section)
+    assert "Merge a Duplicate Contact" in section, "does not point at the merge for a duplicate"
+    assert "human key only" in _section(_text(), "API Reference"), "the API Reference does not mark the delete human-only"
+
+
+def test_merge_is_previewed_confirmed_and_described_as_final():
+    """api/contacts.py merge_contact and services/contact_merge.py; sr-assistant#170 item 1:
+    nothing checks that the two are duplicates, and no route moves a gift back."""
+    section = " ".join(_section(_text(), "Merge a Duplicate Contact").split())
+    assert section.index("merge-preview") < section.index("/merge`" if "/merge`" in section else "POST https")
+    assert re.search(r"(?i)cannot be undone", section), "does not say a merge cannot be undone"
+    assert re.search(r"(?i)nothing checks that the two are the same person", section)
+    assert re.search(r"(?i)named both contacts and which one to keep", section), "does not say who picks the kept contact"
+    assert re.search(r"`gifts`, `pledges` or `donor_links`[^.]*yes", section), "no confirmation when giving would move"
+    assert re.search(r"never_ask", section), "does not say the duplicate's own flags are lost"
+    assert re.search(r"409[^.]*open-ended pledge", section), "does not name the two-open-pledges refusal"
 
 
 def test_group_bodies_use_only_group_schema_keys():
