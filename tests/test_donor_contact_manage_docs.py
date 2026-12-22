@@ -5,7 +5,7 @@ contact address/email/phone sub-resources) and to facts already true of the
 deployed donor API: the address keys are ``street_address`` / ``postal_code``
 (the live ``AddressCreate`` schema has no ``street`` / ``zip`` key, and does not
 forbid unknown keys, so the old keys were dropped silently on create), the type
-strings are a fixed list with no ``work``, and ``PUT /api/v1/contacts/{id}``
+strings are a fixed list with no ``work``, and the contact update
 takes no nested arrays at all. Also pins what a contact delete destroys, the group
 body keys and the ``confidential_notes`` scope to sr-assistant ``b9d1f13``, and the
 write/permission rule to the live test of 2026-09-24 (agent-skills PR #15).
@@ -185,6 +185,37 @@ def test_merge_is_previewed_confirmed_and_described_as_final():
     assert re.search(r"`gifts`, `pledges` or `donor_links`[^.]*yes", section), "no confirmation when giving would move"
     assert re.search(r"never_ask", section), "does not say the duplicate's own flags are lost"
     assert re.search(r"409[^.]*open-ended pledge", section), "does not name the two-open-pledges refusal"
+
+
+def _merge_section() -> str:
+    return " ".join(_section(_text(), "Merge a Duplicate Contact").split())
+
+
+def test_merge_asks_about_both_the_fields_and_the_giving_before_any_write():
+    """contact_merge.py: "the kept contact's own fields win", and the preview returns counts only,
+    so a duplicate marked never_ask would lose the mark without a question."""
+    section = _merge_section()
+    save = section.index("local/donor-backups/")
+    compare = section.index("Compare the two contacts' own fields")
+    ask = section.index("Before any write, ask Brian")
+    giving = section.index("get his yes")
+    set_fields = section.index("Set the field values he chose on the kept contact")
+    post = section.index("POST https://")
+    assert save < compare < ask < giving < set_fields < post
+    for flag in ("`never_ask`", "`deceased`", "`send_newsletter`"):
+        assert flag in section[compare:ask], f"the comparison does not name {flag}"
+
+
+def test_merge_says_which_contact_goes_what_moves_and_what_is_lost():
+    section = _merge_section()
+    assert "`{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted" in section
+    moves, lost = section.index("**What moves:**"), section.index("**What is lost:**")
+    refusals = section.index("**Refusals**")
+    assert moves < lost < refusals
+    # contact_merge.py moves every gift, pledge and donor link; only links and contact details are compared.
+    assert re.search(r"moved without a duplicate check", section[moves:lost])
+    for flag in ("`never_ask`", "`deceased`"):
+        assert flag in section[lost:refusals], f"{flag} is not under what is lost"
 
 
 def test_group_bodies_use_only_group_schema_keys():
