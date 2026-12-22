@@ -18,8 +18,8 @@ Trigger and monitor DonorHub sync operations, manage pledges, and export mailing
 ## Writes and the permission check
 
 **Send the write when Brian asked for that specific change.** The writes in this skill are
-triggering a sync or an address pull, resolving a pending item, and creating, updating,
-deactivating or deleting a pledge.
+triggering a sync or an address pull, resolving a pending item, creating, updating,
+deactivating or deleting a pledge, and correcting a pledge period.
 
 **If the permission check refuses a write, do not retry it another way** (another tool, a
 script, a reworded command). Write out the exact request — route, ids and body — and hand
@@ -218,6 +218,62 @@ Header: X-API-Key: [from TOOLS.md]
 
 Only for pledges created in error. Prefer deactivating for pledges that have ended naturally.
 
+### Pledge Totals
+
+```
+GET https://donor-management.fly.dev/api/v1/pledges/summary?since=2026-07-01
+Header: X-API-Key: [from TOOLS.md]
+```
+
+Monthly support in force: `count`, `active_monthly_equivalent`, `by_frequency` and
+`count_by_state`. The optional `since` adds `new_count_since` and `new_monthly_since`, the
+pledges whose `start_date` is on or after that day. A raise to an existing pledge is not
+counted there. The optional `as_of` gives the figures for another day.
+
+### Fulfillment Report
+
+```
+GET https://donor-management.fly.dev/api/v1/pledges/fulfillment
+Header: X-API-Key: [from TOOLS.md]
+```
+
+"Whose pledge is behind?" in one read: every pledge in force, in groups keyed `61+`, `31-60`,
+`1-30` (days late), `no_gifts`, `not_yet_due` and `pending`. Check `gifts_synced_at` before
+calling anyone late: a donor can look late only because gifts have not been synced since.
+Takes `as_of` too.
+
+### Pledge History
+
+The periods a contact's pledges have run through: each amount and frequency, and when it held.
+
+```
+GET https://donor-management.fly.dev/api/v1/pledge-history?contact_id={id}
+Header: X-API-Key: [from TOOLS.md]
+```
+
+`contact_id` is required. Rows come newest first; `recorded_to: null` means the period runs on,
+and `promise_id` is the pledge it belongs to (null for an old TntConnect period).
+
+**A donor changed their giving?** Use *Update a Pledge*, which records the new period itself.
+Edit a period only when the history is wrong:
+
+```
+PATCH https://donor-management.fly.dev/api/v1/pledge-history/{id}
+Header: X-API-Key: [from TOOLS.md]
+Body: { "recorded_from": "2026-03-01" }
+```
+
+The `{id}` is the period's, not the pledge's. The keys it takes are `amount`, `frequency_id`,
+`recorded_from`, `recorded_to` (dates; `recorded_to: null` deletes the end) and `campaign_id`;
+any other key is a 422. Editing the period that holds a pledge's current terms corrects the
+pledge too, and moving a start or end moves the neighbouring period's date with it, so read
+the contact's history and pledges back afterwards. A 409 means the change would make the
+history contradict itself, or leave the contact with two open-ended pledges; its `detail`
+says which, and nothing is saved.
+
+**Do not delete a period.** No route creates one, so it could not be put back
+(sr-assistant#170). Write out which period and why, and hand it to Brian.
+
 ## Export
 
 ### Mailing List
@@ -257,6 +313,10 @@ PATCH  /api/v1/pledges/{id}            — update pledge (send only the keys you
 DELETE /api/v1/pledges/{id}            — delete pledge
 GET    /api/v1/pledges/frequencies     — list pledge frequencies
 POST   /api/v1/pledges/{id}/deactivate — mark pledge inactive
+GET    /api/v1/pledges/summary         — monthly support in force (?since=, ?as_of=)
+GET    /api/v1/pledges/fulfillment     — pledges in force by lateness (?as_of=)
+GET    /api/v1/pledge-history          — a contact's pledge periods (?contact_id= required)
+PATCH  /api/v1/pledge-history/{id}     — correct a period ({id} is the period's)
 ```
 
 **Export:**

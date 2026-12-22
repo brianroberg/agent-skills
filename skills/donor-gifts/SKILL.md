@@ -57,6 +57,51 @@ Returns:
 - Average gift amount
 - Active pledge totals
 
+### Giving Totals
+
+Totals by period, or by donor, without adding up gifts by hand:
+
+```
+GET https://donor-management.fly.dev/api/v1/giving/totals?group_by=month&from_date=2026-01-01&to_date=2026-12-31
+Header: X-API-Key: [from TOOLS.md]
+```
+
+`group_by` is required: `month`, `year` or `contact`. Both dates are inclusive and optional.
+With both, a month or year table has a row for every period, zeros included; with one missing
+it lists only periods with gifts. `exclude_deceased=true` and `exclude_never_ask=true` leave
+those contacts' gifts out, and `contact_id` (repeatable) keeps only the contacts named.
+
+Each row carries `period` (or `contact_id` and `file_as`), `total` (a string), `gift_count` and
+`donor_count`. A reversal is a negative gift and nets against the one it reverses.
+
+`compare=previous_year` needs both dates and adds `prior_total`, `prior_gift_count` and
+`prior_donor_count` for the same window a year earlier. With `group_by=contact` it also lists
+donors who gave then and not now, with `total` zero: that is the lapsed-donor list.
+
+### Many Contacts at Once
+
+One row per contact with the `giving` and `activity` figures of the summary above (pledges are
+not included). Use it for "who hasn't given since …" or "who haven't I called this year"
+instead of reading contacts one by one:
+
+```
+GET https://donor-management.fly.dev/api/v1/contacts/summaries?last_gift_before=2025-12-31&exclude_deceased=true&sort=lifetime_total&order=desc&limit=500
+Header: X-API-Key: [from TOOLS.md]
+```
+
+Filters combine with AND, and each date includes the day named:
+- **Giving:** `last_gift_after`, `last_gift_before`, `never_given`, `min_twelve_month_total`,
+  `monthly_streak_since` (a date), `yearly_streak_since` (a year). `last_gift_before` leaves out
+  contacts who have never given; ask for those with `never_given=true`.
+- **Activity:** `last_ask_before`, `last_contact_before`. `last_ask_before` includes contacts
+  never asked, and `last_contact_before` those never contacted. An ask counts only if its
+  history entry was flagged `is_challenge`.
+- **Who:** `contact_id` (repeatable), `exclude_deceased`, `exclude_never_ask`.
+
+`sort` takes `file_as` or a figure's name. Page with `skip` and `limit` (default 100, at most 500),
+one request at a time: every page recomputes the whole table. `include=totals_by_year` adds
+each contact's giving by calendar year.
+
 ## Pledges
 
 A pledge is what a donor has said they will give, on a schedule; gifts are what arrived.
@@ -113,7 +158,8 @@ February 2026 migration (the script reads the live table and falls back to this 
 | 8 | Weekly | 0.23 |
 | 9 | Fortnightly | 0.46 |
 
-Pledge writes (create, raise, end) are in `donor-sync`.
+Pledge writes (create, raise, end), pledge totals, the fulfillment report and the pledge history
+are in `donor-sync`.
 
 ## Campaigns
 
@@ -336,6 +382,8 @@ Base URL: `https://donor-management.fly.dev`
 GET /api/v1/gifts                   — list gifts (?contact_id=N)
 GET /api/v1/gifts/{id}              — gift detail (with splits)
 GET /api/v1/contacts/{id}/summary   — computed giving stats
+GET /api/v1/contacts/summaries      — the same figures, one row per contact, filtered
+GET /api/v1/giving/totals           — totals by month, year or contact (?group_by=)
 GET /api/v1/pledges                 — list pledges (?contact_id=N&active_only=false)
 GET /api/v1/pledges/frequencies     — frequency ids → names (table above)
 GET /api/v1/campaigns               — list campaigns (?is_active=true|false)

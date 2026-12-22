@@ -9,6 +9,7 @@ DONOR_ENDPOINTS = {
     "GET /api/v1/contacts": {"description": "List/search contacts", "domain": "donor"},
     "GET /api/v1/contacts/{id}": {"description": "Get contact detail", "domain": "donor"},
     "GET /api/v1/contacts/{id}/summary": {"description": "Get contact summary (giving, activity, pledges)", "domain": "donor"},
+    "GET /api/v1/contacts/summaries": {"description": "One giving-and-activity row per contact, filtered and sorted", "domain": "donor"},
     "POST /api/v1/contacts": {"description": "Create contact", "domain": "donor"},
     # The update verb is PATCH on every resource (sr-assistant#19); the deprecated PUT aliases
     # are in EXCLUDED_ENDPOINTS.
@@ -33,6 +34,7 @@ DONOR_ENDPOINTS = {
     "POST /api/v1/gifts": {"description": "Create gift", "domain": "donor"},
     "PATCH /api/v1/gifts/{id}": {"description": "Update gift (omitted keys untouched)", "domain": "donor"},
     "DELETE /api/v1/gifts/{id}": {"description": "Delete gift", "domain": "donor"},
+    "GET /api/v1/giving/totals": {"description": "Gift totals by month, year or contact over a window", "domain": "donor"},
     # History
     "GET /api/v1/history": {"description": "List interaction history", "domain": "donor"},
     "GET /api/v1/history/{id}": {"description": "Get history entry", "domain": "donor"},
@@ -57,6 +59,11 @@ DONOR_ENDPOINTS = {
     "DELETE /api/v1/pledges/{id}": {"description": "Delete pledge", "domain": "donor"},
     "GET /api/v1/pledges/frequencies": {"description": "List pledge frequencies", "domain": "donor"},
     "POST /api/v1/pledges/{id}/deactivate": {"description": "Deactivate pledge", "domain": "donor"},
+    "GET /api/v1/pledges/summary": {"description": "Pledge totals in force, by frequency and state", "domain": "donor"},
+    "GET /api/v1/pledges/fulfillment": {"description": "Pledge Fulfillment Report, grouped by lateness", "domain": "donor"},
+    # Pledge history — sr-assistant#142. DELETE is in EXCLUDED_ENDPOINTS.
+    "GET /api/v1/pledge-history": {"description": "List a contact's pledge periods (?contact_id= required)", "domain": "donor"},
+    "PATCH /api/v1/pledge-history/{id}": {"description": "Correct a pledge period", "domain": "donor"},
     # Campaigns — brianroberg/sr-assistant#42 (merged 2026-09-17). TntConnect's appeal:
     # a label gifts, pledges, history entries and tasks can carry.
     "GET /api/v1/campaigns": {"description": "List campaigns (?is_active=true|false)", "domain": "donor"},
