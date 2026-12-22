@@ -33,6 +33,21 @@ def test_summaries_say_which_filters_drop_and_which_keep_the_never_contacted():
     assert re.search(r"one request at a time", section), "does not keep bulk reads single-stream"
 
 
+def test_personal_contact_filter_is_not_offered_as_last_called():
+    """contact_summaries.py reads last_personal_contact_date: call, letter or visit types."""
+    section = _doc("donor-gifts", "Many Contacts at Once")
+    assert "haven't I called" not in section
+    assert re.search(r"`last_contact_before` reads `last_personal_contact_date`", section)
+    assert re.search(r"for calls, read `activity\.last_call_date`", section)
+    assert re.search(r"request of its own with `never_given=true`", section), "the two filters together match nothing"
+
+
+def test_gift_list_says_it_is_a_page():
+    """api/gifts.py: limit defaults to 100, at most 500."""
+    section = _doc("donor-gifts", "List Gifts")
+    assert "Returns all gifts" not in section and re.search(r"newest 100", section)
+
+
 def test_period_correction_names_exactly_the_keys_the_route_takes():
     section = _doc("donor-sync", "Pledge History")
     for key in PERIOD_UPDATE_KEYS:

@@ -24,7 +24,8 @@ GET https://donor-management.fly.dev/api/v1/gifts
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Returns all gifts. Filter by contact:
+Returns the newest 100 by default. Page with `skip` and `limit` (at most 500), one request at a
+time; for a total, use *Giving Totals*. Filter by contact:
 
 ```
 GET https://donor-management.fly.dev/api/v1/gifts?contact_id={id}
@@ -54,7 +55,6 @@ Returns:
 - Year-to-date giving
 - Last 12-month giving
 - Last gift date and amount
-- Average gift amount
 - Active pledge totals
 
 ### Giving Totals
@@ -71,7 +71,7 @@ With both, a month or year table has a row for every period, zeros included; wit
 it lists only periods with gifts. `exclude_deceased=true` and `exclude_never_ask=true` leave
 those contacts' gifts out, and `contact_id` (repeatable) keeps only the contacts named.
 
-Each row carries `period` (or `contact_id` and `file_as`), `total` (a string), `gift_count` and
+The response's `rows` list has one row per period or contact. Each carries `period` (or `contact_id` and `file_as`), `total` (a string), `gift_count` and
 `donor_count`. A reversal is a negative gift and nets against the one it reverses.
 
 `compare=previous_year` needs both dates and adds `prior_total`, `prior_gift_count` and
@@ -81,8 +81,8 @@ donors who gave then and not now, with `total` zero: that is the lapsed-donor li
 ### Many Contacts at Once
 
 One row per contact with the `giving` and `activity` figures of the summary above (pledges are
-not included). Use it for "who hasn't given since …" or "who haven't I called this year"
-instead of reading contacts one by one:
+not included). Use it for "who hasn't given since …" or "who have I had no personal contact with
+this year" instead of reading contacts one by one:
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts/summaries?last_gift_before=2025-12-31&exclude_deceased=true&sort=lifetime_total&order=desc&limit=500
@@ -92,10 +92,14 @@ Header: X-API-Key: [from TOOLS.md]
 Filters combine with AND, and each date includes the day named:
 - **Giving:** `last_gift_after`, `last_gift_before`, `never_given`, `min_twelve_month_total`,
   `monthly_streak_since` (a date), `yearly_streak_since` (a year). `last_gift_before` leaves out
-  contacts who have never given; ask for those with `never_given=true`.
+  contacts who have never given; ask for those in a request of its own with `never_given=true`,
+  without `last_gift_before`.
 - **Activity:** `last_ask_before`, `last_contact_before`. `last_ask_before` includes contacts
-  never asked, and `last_contact_before` those never contacted. An ask counts only if its
-  history entry was flagged `is_challenge`.
+  never asked; an ask counts only if its history entry was flagged `is_challenge`.
+  `last_contact_before` reads `last_personal_contact_date`: the newest history entry whose type
+  counts as a call, letter or visit (newsletter mailings are left out, and as seeded the Email,
+  Text and Note types do not count). It includes contacts with no such entry. It is not "last
+  called": for calls, read `activity.last_call_date` on each row.
 - **Who:** `contact_id` (repeatable), `exclude_deceased`, `exclude_never_ask`.
 
 `sort` takes `file_as` or a figure's name. Page with `skip` and `limit` (default 100, at most 500),
@@ -293,9 +297,8 @@ Header: X-API-Key: [from TOOLS.md]
 Body: { "is_active": false }
 ```
 
-PATCH is the update verb on every donor resource (sr-assistant#19); `PUT` on the same path is
-a deprecated alias of the same handler.
-An omitted key is untouched, and an explicit null for `description`, `begin_date`,
+PATCH is the update verb (sr-assistant#19). `PUT` is a deprecated alias of the same handler for a
+contact, gift, history entry, task, group, pledge or campaign. An omitted key is untouched, and an explicit null for `description`, `begin_date`,
 `end_date` or `goal` clears it. A null `name` or `is_active` is a 422.
 
 ```
