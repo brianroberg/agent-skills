@@ -218,6 +218,13 @@ Header: X-API-Key: [from TOOLS.md]
 
 Only for pledges created in error. Prefer deactivating for pledges that have ended naturally.
 
+Deleting a pledge also deletes the periods of its history that this app recorded (TntConnect's
+imported periods stay, tied to no pledge), and the API has no route that adds a period back. So
+do not delete and re-create a pledge to fix its terms: use *Update a Pledge* with
+`correction: true`. The API refuses the delete with a 409 only while a gift split carries the
+pledge's `promise_id`. The sync writes no splits, so the pledge of a donor whose gifts all came
+from the sync is deleted without a refusal: check that it is the one Brian means first.
+
 ### Pledge Totals
 
 ```
@@ -262,7 +269,7 @@ Header: X-API-Key: [from TOOLS.md]
 ```
 
 `contact_id` is required. Rows come newest first; `recorded_to: null` means the period runs on,
-and `promise_id` is the pledge it belongs to (null for an old TntConnect period).
+and `promise_id` is the pledge it belongs to (null for a TntConnect period that no pledge holds).
 
 **A donor changed their giving?** Use *Update a Pledge*, which records the new period itself.
 Edit a period only when the history is wrong:
@@ -275,14 +282,18 @@ Body: { "recorded_from": "2026-03-01" }
 
 The `{id}` is the period's, not the pledge's. The keys it takes are `amount`, `frequency_id`,
 `recorded_from`, `recorded_to` (dates; `recorded_to: null` deletes the end) and `campaign_id`;
-any other key is a 422. Editing the period that holds a pledge's current terms corrects the
-pledge too, and moving a start or end moves the neighbouring period's date with it, so read
-the contact's history and pledges back afterwards. A 409 means the change would make the
+any other key is a 422. A period edit can change the pledge row. Editing the period that holds a
+pledge's current terms corrects the pledge too: `amount` or `frequency_id` changes the pledge's,
+and `recorded_to` sets its `end_date` (a date ends the pledge, `null` reopens it). Moving
+`recorded_from` on a pledge's first period can move the pledge's `start_date`, and moving the day
+of a raise can move `awaiting_first_gift_since`. `campaign_id` changes the period only. Moving a
+start or end also moves the neighbouring period's date with it. So read the contact's history
+and pledges back afterwards. A 409 means the change would make the
 history contradict itself, or leave the contact with two open-ended pledges; its `detail`
 says which, and nothing is saved.
 
-**Do not delete a period.** No route creates one, so it could not be put back
-(sr-assistant#170). Write out which period and why, and hand it to Brian.
+**Do not delete a period.** The API has no route that adds one, so a deleted period could not be
+put back (sr-assistant#170). Write out which period and why, and hand it to Brian.
 
 ## Export
 

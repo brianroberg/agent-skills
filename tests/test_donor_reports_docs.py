@@ -70,10 +70,35 @@ def test_fulfillment_names_the_group_keys():
 
 def test_period_correction_names_exactly_the_keys_the_route_takes():
     section = _doc("donor-sync", "Pledge History")
-    for key in PERIOD_UPDATE_KEYS:
-        assert f"`{key}`" in section, f"does not name {key}"
-    assert re.search(r"(?i)any other key[^.]*422", section)
-    assert re.search(r"(?i)corrects the pledge too", section), "does not say the current period carries the pledge with it"
+    sentence = re.search(r"The keys it takes are (.*?); any other key is a 422", section)
+    assert sentence, "no sentence listing the keys"
+    named = set(re.findall(r"`(\w+)`", sentence[1]))
+    assert named == set(PERIOD_UPDATE_KEYS)
+
+
+def test_period_correction_says_what_moves_on_the_pledge():
+    """services/pledge_periods.py edit_period; campaign_id is set on the period only."""
+    section = _doc("donor-sync", "Pledge History")
+    assert re.search(r"terms corrects the pledge too", section)
+    assert re.search(r"`recorded_to` sets its `end_date`", section)
+    assert re.search(r"can move the pledge's `start_date`", section)
+    assert re.search(r"can move `awaiting_first_gift_since`", section)
+    assert re.search(r"`campaign_id` changes the period only", section)
+
+
+def test_pledge_history_list_needs_a_contact_and_is_newest_first():
+    section = _doc("donor-sync", "Pledge History")
+    assert re.search(r"`contact_id` is required\. Rows come newest first", section)
+
+
+def test_pledge_delete_says_what_goes_and_what_the_409_does_not_cover():
+    """api/pledges.py delete_pledge: only a gift split naming the pledge refuses it, and DonorHub
+    sync writes no splits (sr-assistant#170, comment of 2026-12-03)."""
+    section = _doc("donor-sync", "Delete a Pledge")
+    assert re.search(r"also deletes the periods of its history that this app recorded", section)
+    assert re.search(r"do not delete and re-create a pledge", section)
+    assert re.search(r"409 only while a gift split", section)
+    assert re.search(r"gifts all came from the sync[^.]*deleted without a refusal", section)
 
 
 def test_deleting_a_pledge_period_is_left_to_brian():
