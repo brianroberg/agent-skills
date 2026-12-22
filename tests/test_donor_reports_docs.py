@@ -48,6 +48,26 @@ def test_gift_list_says_it_is_a_page():
     assert "Returns all gifts" not in section and re.search(r"newest 100", section)
 
 
+def test_pledge_totals_as_of_is_not_a_past_days_support():
+    """api/pledges.py filters today's rows on end_date only; pledge_reports.py sums every row that
+    is not completed, so pending and outstanding pledges are in the total."""
+    section = _doc("donor-sync", "Pledge Totals")
+    assert "gives the figures for another day" not in section
+    assert re.search(r"for a past day `active_monthly_equivalent` is not the support that was in force then", section)
+    assert re.search(r"amount, frequency and `awaiting_first_gift_since` as they are now", section)
+    assert re.search(r"includes pledges not yet started \(`pending`\) and pledges with no gift yet \(`outstanding`\)", section)
+    report = _doc("donor-sync", "Fulfillment Report")
+    assert re.search(r"`as_of` too, with the limits given under \*Pledge Totals\*", report)
+
+
+def test_fulfillment_names_the_group_keys():
+    """pledge_reports.py, schemas/pledge_reports.py: groups is a list, each entry with a key."""
+    section = _doc("donor-sync", "Fulfillment Report")
+    for key in ("61+", "31-60", "1-30", "no_gifts", "not_yet_due", "pending"):
+        assert f"`{key}`" in section, f"does not name the {key} group"
+    assert re.search(r"`groups` list", section)
+
+
 def test_period_correction_names_exactly_the_keys_the_route_takes():
     section = _doc("donor-sync", "Pledge History")
     for key in PERIOD_UPDATE_KEYS:

@@ -228,7 +228,15 @@ Header: X-API-Key: [from TOOLS.md]
 Monthly support in force: `count`, `active_monthly_equivalent`, `by_frequency` and
 `count_by_state`. The optional `since` adds `new_count_since` and `new_monthly_since`, the
 pledges whose `start_date` is on or after that day. A raise to an existing pledge is not
-counted there. The optional `as_of` gives the figures for another day.
+counted there. "In force" means not ended: the total includes pledges not yet started (`pending`)
+and pledges with no gift yet (`outstanding`); `count_by_state` gives the counts.
+
+The optional `as_of` grades today's pledge rows as of another day; it is not a record of that
+day. It leaves out pledges whose `end_date` is before that day and counts only gifts dated on or
+before it. It uses each pledge's amount, frequency and `awaiting_first_gift_since` as they are
+now, and a pledge that started after that day is still counted, as `pending`. So for a past day
+`active_monthly_equivalent` is not the support that was in force then. For what one contact's
+pledge was on a past day, read *Pledge History*.
 
 ### Fulfillment Report
 
@@ -237,10 +245,12 @@ GET https://donor-management.fly.dev/api/v1/pledges/fulfillment
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-"Whose pledge is behind?" in one read: every pledge in force, in groups keyed `61+`, `31-60`,
-`1-30` (days late), `no_gifts`, `not_yet_due` and `pending`. Check `gifts_synced_at` before
-calling anyone late: a donor can look late only because gifts have not been synced since.
-Takes `as_of` too.
+"Whose pledge is behind?" in one read: every pledge in force, in a `groups` list. Each entry has
+`key`, `label`, `count`, `monthly_equivalent` and `rows`; the keys are `61+`, `31-60`, `1-30` (days
+late), `no_gifts`, `not_yet_due` and `pending`. The `1-30` group is inside the 30-day grace, so
+those pledges read `current` elsewhere. Check `gifts_synced_at` before calling anyone late: a
+donor can look late only because gifts have not been synced since. Takes `as_of` too, with the
+limits given under *Pledge Totals*: a pledge raised since that day can read `no_gifts` there.
 
 ### Pledge History
 
