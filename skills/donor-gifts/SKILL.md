@@ -198,10 +198,11 @@ no date parameter, so a figure as of a past date is not available from it) and t
 
 A gift gets its label when it is created: `POST /api/v1/gifts` (under *Recording Manual
 Gifts*) takes a `splits` array, each entry `{"campaign_id": 900010, "amount": 500.00}`
-(a split may also carry `promise_id`, applying that same split to a pledge; the two keys
-go together on one split when an appeal gift is also a pledge gift). When Brian asks for a
-gift "under" an appeal, send the split in the POST. A gift already recorded, synced ones
-included, is linked with its own route:
+(a split may instead carry `promise_id`, applying it to a pledge). The create route accepts both
+keys on one split, but do not send both: the app's rule is that a pledge's gifts are not linked
+to a campaign, the pledge is, and the link route below refuses that combination. Put the
+campaign on the pledge. When Brian asks for a gift "under" an appeal, send the split in the
+POST. A gift already recorded, synced ones included, is linked with its own route:
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/gifts/{id}/campaign
@@ -211,8 +212,9 @@ Body: { "campaign_id": 900010 }
 
 `campaign_id` is required; `null` unlinks. A gift with no split gets one for its full amount;
 a gift with one split has that split's campaign set, replacing any it had. It is a 409 when
-the gift has two or more splits, and a 409 when its one split pays a pledge (put the campaign on
-the pledge instead). An unknown campaign is a 400. A refusal changes nothing.
+the gift has two or more splits, and a 409 when linking a gift whose one split pays a pledge (put
+the campaign on the pledge instead); `null` still unlinks such a split. An unknown campaign is a
+400. A refusal changes nothing.
 
 Attribution changes how the pledge standing reads the gift (TntConnect's rule, in the
 API's commitment-status service): a campaign-linked gift counts toward a pledge whose

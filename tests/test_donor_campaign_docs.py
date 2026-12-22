@@ -34,6 +34,16 @@ def test_targets_body_and_limits():
 
 def test_campaign_delete_names_every_referrer():
     """_REFERRER_HINTS: history, promises, tasks, pledge_history, gift_splits."""
+    found = re.search(r"While a [^.]*refuses with 409", _campaigns())
+    assert found, "no sentence saying what blocks a campaign delete"
+    for referrer in ("gift split", "pledge", "pledge period", "history entry", "task"):
+        assert re.search(rf"\b{referrer}(?:,| or| still)", found[0]), f"does not name {referrer} as blocking a campaign delete"
+
+
+def test_a_split_carries_a_campaign_or_a_pledge_not_both():
+    """gift_campaign_link.py: "A pledge's gifts are not linked to a campaign; the pledge is"."""
     section = _campaigns()
-    for referrer in ("history entry", "pledge period", "task", "gift split"):
-        assert referrer in section, f"does not name {referrer} as blocking a campaign delete"
+    assert "go together on one split" not in section
+    assert re.search(r"do not send both", section)
+    assert re.search(r"409 when linking a gift whose one split pays a pledge", section)
+    assert re.search(r"`null` still unlinks", section)
