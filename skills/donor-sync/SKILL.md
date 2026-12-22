@@ -219,11 +219,12 @@ Header: X-API-Key: [from TOOLS.md]
 Only for pledges created in error. Prefer deactivating for pledges that have ended naturally.
 
 Deleting a pledge also deletes the periods of its history that this app recorded (TntConnect's
-imported periods stay, tied to no pledge), and the API has no route that adds a period back. So
-do not delete and re-create a pledge to fix its terms: use *Update a Pledge* with
-`correction: true`. The API refuses the delete with a 409 only while a gift split carries the
-pledge's `promise_id`. The sync writes no splits, so the pledge of a donor whose gifts all came
-from the sync is deleted without a refusal: check that it is the one Brian means first.
+imported periods stay, tied to no pledge), and the API has no route that adds a period directly
+(creating or changing a pledge records its own). So do not delete and re-create a pledge to fix
+its terms: use *Update a Pledge* with `correction: true`. The API refuses the delete with a 409
+only while a gift split carries the pledge's `promise_id`. At sr-assistant `ca0b7c1` the sync
+writes no splits, so the pledge of a donor whose gifts all came from the sync is deleted without
+a refusal: check that it is the one Brian means first.
 
 ### Pledge Totals
 
@@ -292,8 +293,8 @@ and pledges back afterwards. A 409 means the change would make the
 history contradict itself, or leave the contact with two open-ended pledges; its `detail`
 says which, and nothing is saved.
 
-**Do not delete a period.** The API has no route that adds one, so a deleted period could not be
-put back (sr-assistant#170). Write out which period and why, and hand it to Brian.
+**Do not delete a period.** The API has no route that adds one directly, so a deleted period could
+not be put back (sr-assistant#170). Write out which period and why, and hand it to Brian.
 
 ## Export
 

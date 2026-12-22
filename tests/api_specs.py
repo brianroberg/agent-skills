@@ -140,7 +140,7 @@ EXCLUDED_ENDPOINTS = {
     "GET /mailing-list": "Web page behind the login — the page for the human-only POST /api/v1/export/mailing-list",
     "GET /mailing-list/download": "Web page behind the login — the human-only mailing-list export as a browser download",
     # Left to Brian — an API route the agent key can call today, on purpose not documented.
-    "DELETE /api/v1/pledge-history/{period_id}": "Cannot be undone: no route adds a period. sr-assistant#170 proposes making it human-only; donor-sync says to hand it to him",
+    "DELETE /api/v1/pledge-history/{period_id}": "Cannot be undone: no route adds a period directly. sr-assistant#170 proposes making it human-only; donor-sync says to hand it to him",
     # Deprecated aliases — the same handler as the PATCH route, kept upstream for old callers
     # (sr-assistant#19). Skills document PATCH. When upstream retires the alias, the sync
     # test's stale-exclusion check fails and this entry goes.
