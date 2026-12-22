@@ -111,6 +111,25 @@ EXCLUDED_ENDPOINTS = {
     "GET /sync/status": "Unversioned alias of GET /api/v1/sync/status",
     "POST /sync/trigger": "Unversioned alias of POST /api/v1/sync/trigger",
     "POST /sync/pending/{item_id}/resolve": "Unversioned alias of POST /api/v1/sync/pending/{id}/resolve",
+    # Web pages — sr-assistant's `web_*` routers, mounted with `require_login` (main.py at
+    # ca0b7c1): HTML pages and their form posts, which take a browser session and refuse the
+    # API key. Each reason names the API route that answers the same question, where there is one.
+    "GET /contacts/{contact_id}/gifts": "Web page behind the login — skills use GET /api/v1/gifts?contact_id= and /contacts/{id}/summary",
+    "GET /contacts/{contact_id}/history": "Web page behind the login — skills use GET /api/v1/history?contact_id=",
+    "GET /contacts/{contact_id}/pledges": "Web page behind the login — skills use GET /api/v1/pledges?contact_id= and /pledge-history",
+    "GET /contacts/{contact_id}/tasks": "Web page behind the login — skills use GET /api/v1/tasks?contact_id=",
+    "GET /pledges/fulfillment": "Web page behind the login — skills use GET /api/v1/pledges/fulfillment",
+    "GET /campaigns": "Web page behind the login — skills use GET /api/v1/campaigns",
+    "GET /campaigns/{campaign_id}": "Web page behind the login — skills use GET /api/v1/campaigns/{id} and its /summary and /targets",
+    "POST /campaigns/{campaign_id}/tag": "Web form behind the login — skills PATCH campaign_id on the entry itself",
+    "POST /campaigns/{campaign_id}/gifts/{gift_id}/link": "Web form behind the login — skills use PATCH /api/v1/gifts/{id}/campaign",
+    "POST /campaigns/{campaign_id}/prospects": "Web form behind the login — skills use POST /api/v1/campaigns/{id}/targets",
+    "POST /campaigns/{campaign_id}/workbook": "Web form behind the login — updates the budget workbook; no API route does this",
+    "GET /sync/pending/{item_id}/merge-preview": "Web page behind the login — skills use GET /api/v1/contacts/{id}/merge-preview",
+    "GET /mailing-list": "Web page behind the login — the page for the human-only POST /api/v1/export/mailing-list",
+    "GET /mailing-list/download": "Web page behind the login — the human-only mailing-list export as a browser download",
+    # Left to Brian — an API route the agent key can call today, on purpose not documented.
+    "DELETE /api/v1/pledge-history/{period_id}": "Cannot be undone: no route creates a period. sr-assistant#170 asks Brian to make it human-only; donor-sync says to hand it to him",
     # Deprecated aliases — the same handler as the PATCH route, kept upstream for old callers
     # (sr-assistant#19). Skills document PATCH. When upstream retires the alias, the sync
     # test's stale-exclusion check fails and this entry goes.
