@@ -406,6 +406,9 @@ def test_search_skill_says_openapi_needs_the_token():
 
 HEALTH_TEMPLATE_NOTE = ("A real read starts with the token idiom, as the commands above do; "
                         "`/health` is the one route that needs none.")
+# briefing-morning also reads the donor app, whose command sends a key and not a token.
+BRIEFING_HEALTH_NOTE = ("A real read of either agent starts with the token idiom, as the calendar and email commands "
+                        "above do; `/health` is the one route that needs none.")
 
 
 @pytest.mark.parametrize("skill_path", [p for p in SKILL_PATHS if p.parent.name != "agent-status"],
@@ -414,16 +417,17 @@ def test_a_health_example_says_a_real_read_sends_the_token(skill_path):
     """A headerless `/health` block shown as the template for a read ("copy one and change the
     URL") must say that a real read starts with the idiom, or an adapted copy drops the header."""
     text = skill_path.read_text()
+    note = BRIEFING_HEALTH_NOTE if skill_path.parent.name == "briefing-morning" else HEALTH_TEMPLATE_NOTE
     fences = list(_FENCE.finditer(text))
     missing = []
     for k, fence in enumerate(fences):
         if not any(_is_health(p) for _, p, _ in service_calls(fence.group(0))):
             continue
         after = text[fence.end() : fences[k + 1].start() if k + 1 < len(fences) else len(text)]
-        if HEALTH_TEMPLATE_NOTE not in _flat(after):
+        if note not in _flat(after):
             missing.append(fence.group(0))
     assert not missing, (
-        f"{skill_path.parent.name}: a /health example is not followed by:\n{HEALTH_TEMPLATE_NOTE}\n\n" + "\n\n".join(missing)
+        f"{skill_path.parent.name}: a /health example is not followed by:\n{note}\n\n" + "\n\n".join(missing)
     )
 
 

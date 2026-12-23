@@ -216,9 +216,9 @@ else
 fi
 ```
 
-A real read starts with the token idiom, as the commands above do;
+A real read of either agent starts with the token idiom, as the calendar and email commands above do;
 `/health` is the one route that needs none.
 
 The calendar, email and donor commands under *Usage* above are already in this form — copy one for
 the same service and change the URL, the payload and the final `jq` filter. The donor command sends
-an `X-API-Key` header instead of the token.
+its key the same way, in an `X-API-Key` header.
