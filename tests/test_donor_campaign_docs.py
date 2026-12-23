@@ -94,6 +94,12 @@ def test_umbrella_summary_is_not_its_page_total():
     assert re.search(r"`/summary` counts only rows that carry the campaign, an umbrella included", _campaigns())
 
 
+def test_umbrella_page_counts_only_the_special_gifts_tagged_to_it():
+    """services/campaign_board.py _load_special_gifts: splits with this campaign_id, umbrella or not."""
+    assert re.search(r"campaign page[^.]*whichever campaign carries them or none, but only the special gifts tagged to it",
+                     _campaigns())
+
+
 def test_campaign_update_names_the_keys_null_clears_and_the_ones_that_refuse_it():
     section = _campaigns()
     cleared = re.search(r"explicit null for ([^.]*) clears it", section)

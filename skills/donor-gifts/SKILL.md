@@ -302,7 +302,7 @@ body with both is a 422 unless they agree.
 
 **Umbrella.** `is_umbrella: true` marks a campaign that covers a year of new support. On the web
 campaign page its totals take in the new pledges and raises that began in its dates, whichever
-campaign carries them or none; `/summary` counts only rows that carry the campaign, an umbrella included, so
+campaign carries them or none, but only the special gifts tagged to it; `/summary` counts only rows that carry the campaign, an umbrella included, so
 do not report an umbrella's summary as the year's total. Either write is a 409 when two umbrella
 campaigns would share a day; it names the other one and saves nothing. An inactive one counts, and a
 missing date is open on that side, so an umbrella with no dates overlaps every other.
