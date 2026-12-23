@@ -219,11 +219,27 @@ def test_merge_into_says_which_contact_survives_and_who_decides():
     )
 
 
+def _merge_steps() -> dict[str, str]:
+    text = _section(_text(), MERGE_HEADING) + "\n\n"
+    return {n: _norm(body) for n, body in re.findall(r"^(\d)\. (.*?)(?=^\d\. |^\n)", text, re.MULTILINE | re.DOTALL)}
+
+
+def test_the_hand_entered_gift_is_deleted_only_after_the_merge():
+    steps = _merge_steps()
+    look, send = (next(n for n, body in steps.items() if words in body)
+                  for words in ("gifts?contact_id=", '"action": "merge_into"'))
+    after = next(n for n, body in steps.items() if "Then do what he agreed to in step 3." in body)
+    assert look == "3" and look < send < after, "the step 3 agreement is not carried out after the merge"
+    assert "*Deleting Gifts* in `donor-gifts`" in steps[look], "does not point at the rules for a gift delete"
+    assert not re.search(r"(?i)\bdelete (it|the|that)\b", steps[look]), "step 3 deletes a gift before the merge"
+    # GET /gifts returns 100 rows unless told otherwise, 500 at most.
+    assert "gifts?contact_id={id}&limit=500" in steps[look]
+
+
 def test_merge_into_looks_for_one_gift_on_both_contacts_first():
     """_find_hand_entered_twin looks only at the donation's own contact, so a check entered by hand on
     the existing contact and the same donation on the sync's contact both arrive, uncounted by step 7."""
-    text = _section(_text(), MERGE_HEADING)
-    steps = {n: _norm(body) for n, body in re.findall(r"^(\d)\. (.*?)(?=^\d\. |^\n)", text + "\n\n", re.MULTILINE | re.DOTALL)}
+    steps = _merge_steps()
     look = next((n for n, body in steps.items() if "gifts?contact_id=" in body), None)
     send = next(n for n, body in steps.items() if '"action": "merge_into"' in body)
     assert look and look < send, "no step before the merge compares the two contacts' gifts"
