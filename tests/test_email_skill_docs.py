@@ -242,6 +242,19 @@ def test_briefing_says_plainly_that_email_could_not_be_read():
     )
 
 
+def test_briefing_says_when_a_summary_is_degraded(email_agent):
+    """email_server.py returns success with degraded true for text cut off or salvaged from the reasoning."""
+    step = _section(BRIEFING.read_text(), "Step 2: Get Unread Emails")
+    summarize = next(b for b in _bash_blocks(step) if "$EMAIL_AGENT_URL/summarize" in b)
+    outputs = {}
+    for degraded in (True, False):
+        email_agent.body = {"success": True, "answer": "synthetic payload", "degraded": degraded, "error": None}
+        outputs[degraded] = _run(summarize, email_agent.url)
+        assert "synthetic payload" in outputs[degraded]
+    assert "DEGRADED SUMMARY" in outputs[True] and "DEGRADED" not in outputs[False]
+    assert re.search(r"`DEGRADED SUMMARY`[^.]*say so", _briefing_section("Step 2: Get Unread Emails"))
+
+
 def _marker_step_5_reports(step: int) -> str:
     """The words Step 5 tells the reader to look for in that step's output."""
     marker = re.search(rf"Step {step} printed `([^`]+)`", _briefing_section("Step 5: Synthesize"))

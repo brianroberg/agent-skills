@@ -95,12 +95,15 @@ if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '
     echo "SUMMARIZE FAILED (curl exit $rc, HTTP ${code:-none}) - the summary is missing"
     printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
 else
+    if [ "$(printf '%s' "$body" | jq -r '.degraded')" = "true" ]; then echo "DEGRADED SUMMARY"; fi
     printf '%s' "$body" | jq -r '.answer'
 fi
 ```
 
 The summary is at top-level `.answer`; the calendar agent's `data` wrapper is not used here.
 If one summary fails, list that message from its stub and say its summary is missing.
+`DEGRADED SUMMARY` above a summary means it was cut off or salvaged from the model's reasoning
+trace; say so when relaying it.
 
 ### Step 3: Task Status Check
 
