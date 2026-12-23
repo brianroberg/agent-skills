@@ -12,7 +12,10 @@
 These tests read the SKILL.md only; they make no network calls.
 """
 
+import json
 import re
+
+import pytest
 
 from tests.conftest import SKILLS_DIR
 from tests.conftest import section as _section
@@ -91,16 +94,116 @@ def test_address_pull_points_at_the_subresource_routes():
     )
 
 
-# sr-assistant api/sync.py at b9d1f13: get_pending_items names the only three item types src/ writes.
-PENDING_TYPES = ("error_skipped_donation", "unmatched_donor", "address_conflict")
+# sr-assistant at ca0b7c1 (agent-skills#52): the item types services/donorhub/sync.py writes, each with
+# the actions services/sync_review.py offers it (ACTIONS_BY_TYPE; a type not listed there offers only
+# "acknowledge") and the ``data`` keys a person needs to choose between them (get_pending_items).
+PENDING_ACTIONS = {
+    "sync_created_contact": ["new_supporter", "merge_into", "acknowledge"],
+    "suspected_duplicate_gift": ["same_gift", "separate_gift"],
+    "address_conflict": ["keep_local", "acknowledge"],
+    "error_skipped_donation": ["acknowledge"],
+    "unmatched_donor": ["acknowledge"],
+}
+PENDING_DATA_KEYS = {
+    "sync_created_contact": ("contact_id", "acct_name", "people_id", "suggested_matches"),
+    "suspected_duplicate_gift": ("donation_id", "donation_date", "amount", "gift_id", "gift_date", "contact_id"),
+    "address_conflict": ("contact_id", "field_name", "local_value", "remote_value"),
+    "error_skipped_donation": ("row", "reason"),
+    "unmatched_donor": ("people_id", "row", "reason"),
+}
+# schemas/sync.py ResolveRequest, and the same three keys in the live openapi.json on 2026-12-23.
+RESOLVE_KEYS = {"action", "notes", "merge_into"}
+MERGE_HEADING = "Merge a contact the sync created (`merge_into`)"
 
 
 def test_pending_item_types_are_the_ones_the_sync_writes():
     section = _norm(_section(_text(), "Pending Sync Items"))
-    for kind in PENDING_TYPES:
+    assert "The sync writes five types" in section
+    for kind in PENDING_ACTIONS:
         assert f"`{kind}`" in section, f"does not name the {kind} item type"
     for invented in ("duplicate contacts", "unmatched gifts"):
         assert invented not in section, f"lists '{invented}', a type the sync never writes"
+
+
+@pytest.mark.parametrize("kind", PENDING_DATA_KEYS)
+def test_each_pending_type_names_the_data_it_carries(kind):
+    section = _section(_text(), "Pending Sync Items")
+    bullet = re.search(rf"^- `{kind}`.*?(?=^- |^\n|\Z)", section, re.MULTILINE | re.DOTALL)
+    assert bullet, f"no bullet headed by {kind}"
+    for key in PENDING_DATA_KEYS[kind]:
+        assert f"`{key}`" in bullet[0], f"{kind}: does not name data key {key}"
+
+
+def test_a_held_donation_is_described_as_not_imported():
+    section = _norm(_section(_text(), "Pending Sync Items"))
+    assert re.search(r"`suspected_duplicate_gift`: a donation the sync held back, \*\*not imported\*\*", section)
+    assert "`held_for_review`" in _section(_text(), "Trigger a Sync"), "the sync's count of held donations is not named"
+
+
+def test_resolve_actions_by_type_are_the_ones_the_api_offers():
+    rows = re.findall(r"^\| `(\w+)` \| (.+?) \|$", _section(_text(), "Resolve Pending Item"), re.MULTILINE)
+    assert {kind: re.findall(r"`(\w+)`", actions) for kind, actions in rows} == PENDING_ACTIONS
+
+
+def test_resolve_bodies_use_only_the_keys_and_actions_the_route_takes():
+    section = _section(_text(), "Resolve Pending Item")
+    bodies = [json.loads(b) for b in re.findall(r"^ *Body: (\{.*\})$", section, re.MULTILINE)]
+    assert len(bodies) == 2, "expected one general body and one merge_into body"
+    offered = {action for actions in PENDING_ACTIONS.values() for action in actions}
+    for body in bodies:
+        assert set(body) <= RESOLVE_KEYS and body["action"] in offered, f"not a body the route takes: {body}"
+    assert isinstance(bodies[1]["merge_into"], int) and bodies[1]["action"] == "merge_into"
+
+
+def test_the_resolve_action_is_brians_choice():
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert "**Which action to send is Brian's decision, not yours.**" in section
+    assert re.search(r"no route that puts a resolved item back", section), "does not say a resolve has no undo"
+
+
+def test_resolve_says_what_a_missing_action_does():
+    """No body is "acknowledge"; ResolveRequest ignores unknown keys, so a typo is one too."""
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert re.search(r"no body, or none of its keys is `action`[^.]*acknowledges", section)
+    assert re.search(r"misspelt `action`[^.]*acknowledges", section)
+    assert re.search(r"`suspected_duplicate_gift` cannot be acknowledged[^.]*422", section)
+
+
+def test_resolve_says_what_each_wrong_gift_answer_costs():
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert re.search(r"`same_gift`[^.]*writes the donation's id on the hand-entered gift", section)
+    assert re.search(r"`separate_gift`[^.]*imports the donation as a second gift", section)
+    assert re.search(r"same_gift` sent for two real gifts loses one", section)
+    assert re.search(r"separate_gift` sent for one gift counts it twice", section)
+
+
+def test_keep_local_says_what_comes_back_and_what_does_not():
+    """services/donorhub/sync.py: a declined value is keyed on the contact, the field and the value (#44)."""
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert re.search(r"`keep_local` keeps our value, and that same DonorHub value is not queued again for that field; "
+                     r"a different one is", section)
+    assert re.search(r"`acknowledge` only records that someone has looked: a difference still live[^.]*queued again", section)
+
+
+def test_merge_into_gets_the_care_of_the_merge_section():
+    section = _norm(_section(_text(), MERGE_HEADING))
+    assert re.search(r"cannot be undone, and nothing checks that the two are the same person", section)
+    assert re.search(r"Brian has confirmed the exact pair", section), "Brian does not confirm the pair first"
+    assert re.search(r"deletes the contact the sync created", section), "does not say which contact goes"
+    assert re.search(r"compares names only", section), "a suggested match reads as proof"
+    assert re.search(r"`donor_code`[^.]*`people_id`", section), "does not check the id still names that contact"
+    assert re.search(r"409[^.]*do not send the plain merge route instead", section)
+
+
+def test_merge_into_points_at_steps_the_merge_section_has():
+    section = _norm(_section(_text(), MERGE_HEADING))
+    assert "steps 2 to 5" in section and "in place of its step 6" in section and "its step 7" in section
+    assert "*Merge a Duplicate Contact*" in section and "`donor-contact-manage`" in section
+    merge = _section((SKILLS_DIR / "donor-contact-manage" / "SKILL.md").read_text(), "Merge a Duplicate Contact")
+    steps = dict(re.findall(r"^(\d)\. (.*)$", merge, re.MULTILINE))
+    for number, start in {"2": "Read both contacts", "3": "Compare the two", "4": "Before any write, ask Brian",
+                          "5": "Set the field values he chose", "6": "Send the merge", "7": "Check the result"}.items():
+        assert steps[number].startswith(start), f"step {number} of the merge section is now: {steps[number]}"
 
 
 def test_unmatched_donor_is_not_a_missing_contact():
