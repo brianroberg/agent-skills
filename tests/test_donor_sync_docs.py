@@ -244,10 +244,11 @@ def test_merge_into_looks_for_one_gift_on_both_contacts_first():
     send = next(n for n, body in steps.items() if '"action": "merge_into"' in body)
     assert look and look < send, "no step before the merge compares the two contacts' gifts"
     assert re.search(r"same amount dated within 14 days", steps[look]), "does not say which gifts make a pair"
-    assert re.search(r"Show Brian each pair", steps[look]) and re.search(r"agree[^.]*hand-entered", steps[look])
+    assert re.search(r"show Brian each pair where at least one has a null `external_gift_code`", steps[look])
+    assert re.search(r"two codes are two separate donations", steps[look]) and re.search(r"agree[^.]*hand-entered", steps[look])
     assert re.search(r"total[^.]*would not show it", steps[look]), "does not say the merge's own check misses it"
     # GiftListResponse has no external_gift_code; GiftResponse does (live openapi.json, 2026-12-23).
-    assert re.search(r"null `external_gift_code` on its own `GET /api/v1/gifts/\{id\}`", steps[look])
+    assert steps[look].index("`GET /api/v1/gifts/{id}`") < steps[look].index("show Brian")
 
 
 def test_a_409_goes_to_brian_not_to_another_action():

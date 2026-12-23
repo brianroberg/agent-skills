@@ -189,10 +189,11 @@ person.** So:
    compares a donation only with gifts on its own contact, so it does not hold one that Brian entered
    by hand on the other, and the total checked in step 6 would not show it. Read
    `GET /api/v1/gifts?contact_id={id}&limit=500` for each contact and pair the gifts of the
-   same amount dated within 14 days of each other. Show Brian each pair. If he says it is one gift,
-   agree with him what happens to the hand-entered one (null `external_gift_code` on its own
-   `GET /api/v1/gifts/{id}`). *Deleting Gifts* in `donor-gifts` covers a delete, which takes its
-   campaign or pledge split too.
+   same amount dated within 14 days of each other. Then read both gifts of a pair
+   (`GET /api/v1/gifts/{id}`) and show Brian each pair where at least one has a null
+   `external_gift_code`; two codes are two separate donations. If he says a pair is one gift, agree
+   with him what happens to the hand-entered one, the one with no code. *Deleting Gifts* in
+   `donor-gifts` covers a delete, which takes its campaign or pledge split too.
 4. Follow steps 2 to 5 of *Merge a Duplicate Contact* in `donor-contact-manage` (save the records,
    read the preview, compare the fields, ask Brian, set the values he chose). The sync's contact is
    the duplicate.
