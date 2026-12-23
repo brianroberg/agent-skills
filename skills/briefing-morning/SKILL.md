@@ -140,8 +140,8 @@ deferring) goes through the matching `vikunja-*` skill, not through this one.
 
 ```bash
 # Pending donor tasks, straight from the donor system
-resp=$(curl -sS --max-time 60 -w '\n%{http_code}' "https://donor-management.fly.dev/api/v1/tasks?status=pending" \
-    -H "X-API-Key: $DONOR_API_KEY")
+resp=$(printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS --max-time 60 -w '\n%{http_code}' \
+    "https://donor-management.fly.dev/api/v1/tasks?status=pending")
 rc=$?
 code="${resp##*$'\n'}"
 body="${resp%$'\n'*}"
@@ -152,6 +152,9 @@ else
     printf '%s' "$body" | jq .
 fi
 ```
+
+The key reaches `curl` on standard input, as the agents' tokens do, so it is never on a command line.
+Do not add `-v`, `--trace` or `set -x` here either.
 
 The donor system is the source of truth for these. The old cross-system view
 (`/donor-tasks` on the retired todo-api) is gone and has no Vikunja replacement yet —

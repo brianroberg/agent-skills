@@ -489,13 +489,13 @@ def test_no_service_call_is_verbose_or_traced(skill_path):
         assert not traced, f"{skill_path.parent.name}: a block turns on xtrace, which prints the token:\n\n" + traced[0]
 
 
-_ARGV_AUTH = re.compile(r"(-H|--header)\s*[\"']?Authorization|--oauth2-bearer", re.IGNORECASE)
+_ARGV_AUTH = re.compile(r"(-H|--header)\s*[\"']?(Authorization|X-API-Key)|--oauth2-bearer", re.IGNORECASE)
 
 
 @pytest.mark.parametrize("skill_path", SKILL_PATHS, ids=lambda p: p.parent.name)
-def test_no_skill_puts_an_authorization_header_on_the_command_line(skill_path):
+def test_no_skill_puts_a_credential_header_on_the_command_line(skill_path):
     m = _ARGV_AUTH.search(skill_path.read_text())
-    assert not m, f"{skill_path.parent.name}: an Authorization header on a command line ({m.group(0)!r}) is visible in ps"
+    assert not m, f"{skill_path.parent.name}: a credential header on a command line ({m.group(0)!r}) is visible in ps"
 
 
 # ── the invariant patterns can fail: each catches a known violation, none flags the idiom ──
@@ -517,6 +517,7 @@ def test_no_skill_puts_an_authorization_header_on_the_command_line(skill_path):
         (_XTRACE, "set -exo pipefail"),
         (_XTRACE, "set -o xtrace"),
         (_ARGV_AUTH, 'curl -H "Authorization: Bearer $EMAIL_AGENT_TOKEN" "$EMAIL_AGENT_URL/x"'),
+        (_ARGV_AUTH, 'curl -s "https://donor.example/x" -H "X-API-Key: $DONOR_API_KEY"'),
         (_ARGV_AUTH, "curl --header 'authorization: Bearer x' \"$EMAIL_AGENT_URL/x\""),
         (_ARGV_AUTH, 'curl --oauth2-bearer "$EMAIL_AGENT_TOKEN" "$EMAIL_AGENT_URL/x"'),
     ],

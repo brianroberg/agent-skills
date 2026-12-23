@@ -148,12 +148,13 @@ class _EmailAgent:
     """A local stand-in for the email agent that gives every request one set answer."""
 
     def __init__(self):
-        self.status, self.body = 200, {}
+        self.status, self.body, self.keys = 200, {}, []
         agent = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                agent.keys.append(self.headers.get_all("X-API-Key"))
                 body = json.dumps(agent.body).encode()
                 self.send_response(agent.status)
                 self.send_header("Content-Type", "application/json")
@@ -182,9 +183,9 @@ def email_agent():
     agent.close()
 
 
-def _run(block: str, url: str) -> str:
+def _run(block: str, url: str, **env: str) -> str:
     # The environment is built from scratch, so no real token can reach the stub.
-    done = subprocess.run(["bash", "-c", block], env={"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url},
+    done = subprocess.run(["bash", "-c", block], env={"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url, **env},
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
     return done.stdout
 
@@ -276,11 +277,11 @@ def test_briefing_search_prints_the_marker_step_5_looks_for(email_agent):
 DONOR_APP = "https://donor-management.fly.dev"
 
 
-def _run_donor_read(url: str) -> str:
-    """Step 4's block with the donor app's address swapped for the stub's; its key is not in _run's environment."""
+def _run_donor_read(url: str, **env: str) -> str:
+    """Step 4's block with the donor app's address swapped for the stub's; no real key is in _run's environment."""
     [block] = [b for b in _bash_blocks(BRIEFING.read_text()) if DONOR_APP in b]
     assert block.count("://") == block.count(DONOR_APP), "the block names an address other than the donor app's"
-    return _run(block.replace(DONOR_APP, url), url)
+    return _run(block.replace(DONOR_APP, url), url, **env)
 
 
 @pytest.mark.parametrize("status, body, shown", [
@@ -302,6 +303,14 @@ def test_briefing_prints_the_donor_tasks_it_reads(email_agent):
     email_agent.body = [{"id": 1, "description": "synthetic task"}]
     out = _run_donor_read(email_agent.url)
     assert json.loads(out) == email_agent.body
+
+
+@pytest.mark.parametrize("env, sent", [({"DONOR_API_KEY": "synthetic-key"}, ["synthetic-key"]), ({"DONOR_API_KEY": ""}, None),
+                                       ({}, None)], ids=["set", "empty", "absent"])
+def test_briefing_sends_the_donor_key_only_when_there_is_one(email_agent, env, sent):
+    email_agent.body = []
+    _run_donor_read(email_agent.url, **env)
+    assert email_agent.keys == [sent]
 
 
 def test_briefing_has_no_unchecked_read_and_calls_none_an_illustration():
