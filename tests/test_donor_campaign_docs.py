@@ -80,6 +80,7 @@ def test_the_two_goals_are_told_apart():
     section = _campaigns()
     assert re.search(r"`monthly_goal` is new monthly support, as a monthly equivalent", section)
     assert re.search(r"`special_gift_goal` is special gifts, as a total", section)
+    assert "If Brian gives one figure and it is not clear which he means, ask." in section
 
 
 def test_umbrella_rule_names_the_409_and_what_overlaps():

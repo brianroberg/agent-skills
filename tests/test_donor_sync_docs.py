@@ -140,6 +140,12 @@ def test_a_held_donation_is_described_as_not_imported():
     assert "`held_for_review`" in _section(_text(), "Trigger a Sync"), "the sync's count of held donations is not named"
 
 
+def test_a_held_donations_fields_are_not_swapped_with_the_gifts():
+    section = _norm(_section(_text(), "Pending Sync Items"))
+    assert ("`donation_id` and `donation_date` are the donation's; "
+            "`gift_id` and `gift_date` are the hand-entered gift's;") in section
+
+
 def test_resolve_actions_by_type_are_the_ones_the_api_offers():
     rows = re.findall(r"^\| `(\w+)` \| (.+?) \|$", _section(_text(), "Resolve Pending Item"), re.MULTILINE)
     assert {kind: re.findall(r"`(\w+)`", actions) for kind, actions in rows} == PENDING_ACTIONS
@@ -152,7 +158,14 @@ def test_resolve_bodies_use_only_the_keys_and_actions_the_route_takes():
     offered = {action for actions in PENDING_ACTIONS.values() for action in actions}
     for body in bodies:
         assert set(body) <= RESOLVE_KEYS and body["action"] in offered, f"not a body the route takes: {body}"
+        assert (body["action"] == "merge_into") == ("merge_into" in body), f"merge_into needs its target: {body}"
     assert isinstance(bodies[1]["merge_into"], int) and bodies[1]["action"] == "merge_into"
+
+
+def test_new_supporter_and_acknowledge_are_not_swapped():
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert ("`new_supporter` records that the contact is a new person; "
+            "`acknowledge` clears the item without saying so.") in section
 
 
 def test_the_resolve_action_is_brians_choice():
