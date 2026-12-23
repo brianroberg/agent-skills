@@ -242,6 +242,22 @@ def test_briefing_says_plainly_that_email_could_not_be_read():
     )
 
 
+def _marker_step_5_reports(step: int) -> str:
+    """The words Step 5 tells the reader to look for in that step's output."""
+    marker = re.search(rf"Step {step} printed `([^`]+)`", _briefing_section("Step 5: Synthesize"))
+    assert marker, f"Step 5 does not quote what Step {step} prints when its read fails"
+    return marker[1]
+
+
+def test_briefing_search_prints_the_marker_step_5_looks_for(email_agent):
+    step = _section(BRIEFING.read_text(), "Step 2: Get Unread Emails")
+    search = next(b for b in _bash_blocks(step) if "$EMAIL_AGENT_URL/search" in b)
+    email_agent.body = {"success": False, "messages": [], "error": ERROR}
+    out = _run(search, email_agent.url)
+    assert _marker_step_5_reports(2) in out, f"Step 5 looks for words a failed search does not print: {out!r}"
+    assert "the inbox is unknown, not empty" in out, f"a failed search reads as an answer: {out!r}"
+
+
 def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses():
     text = _briefing_section("Non-200 responses")
     assert re.search(r"email agent[^.]*\*\*HTTP 200 with `\"success\": false`\*\*", text), (
