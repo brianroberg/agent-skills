@@ -195,6 +195,21 @@ def test_merge_into_gets_the_care_of_the_merge_section():
     assert re.search(r"409[^.]*do not send the plain merge route instead", section)
 
 
+def test_merge_into_says_which_contact_survives_and_who_decides():
+    section = _norm(_section(_text(), MERGE_HEADING))
+    assert "`merge_into` is the contact to keep:" in section, "does not say merge_into names the survivor"
+    assert "The sync's contact is the duplicate." in section, "does not say which contact is deleted"
+    assert "Send it only when Brian has confirmed the exact pair" in section, "the merge does not wait for Brian"
+    assert re.search(r"`donor_code` is the item's `people_id`\. If not, stop and tell Brian", section), (
+        "does not stop when the id names another contact"
+    )
+
+
+def test_a_409_goes_to_brian_not_to_another_action():
+    section = _norm(_section(_text(), "Resolve Pending Item"))
+    assert "Tell Brian about a 409 rather than trying another action." in section
+
+
 def test_merge_into_points_at_steps_the_merge_section_has():
     section = _norm(_section(_text(), MERGE_HEADING))
     assert "steps 2 to 5" in section and "in place of its step 6" in section and "its step 7" in section
