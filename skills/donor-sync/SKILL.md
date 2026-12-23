@@ -193,7 +193,9 @@ person.** So:
    (`GET /api/v1/gifts/{id}`) and show Brian each pair where at least one has a null
    `external_gift_code`; two codes are two separate donations. If he says a pair is one gift, agree
    with him what happens to the hand-entered one, the one with no code. *Deleting Gifts* in
-   `donor-gifts` covers a delete, which takes its campaign or pledge split too.
+   `donor-gifts` covers a delete, which takes its campaign or pledge split too. If he wants a delete,
+   save the hand-entered gift's GET under `local/donor-backups/`. If it has a campaign split, ask him
+   whether to carry the campaign to the synced gift. The delete itself waits for step 6.
 4. Follow steps 2 to 5 of *Merge a Duplicate Contact* in `donor-contact-manage` (save the records,
    read the preview, compare the fields, ask Brian, set the values he chose). The sync's contact is
    the duplicate.
@@ -205,6 +207,11 @@ person.** So:
    ```
 6. Check the result as its step 7 says. The response carries `merged_into`, `deleted_id` and the
    preview's counts, and the item is resolved in the same step. Then do what he agreed to in step 3.
+   Before a delete, check that the synced gift's GET shows the kept contact's `contact_id`; if it does
+   not, stop and tell Brian. Carry the campaign over if he said so
+   (`PATCH /api/v1/gifts/{id}/campaign` on the synced gift), then delete the hand-entered gift. Check that
+   its GET now answers 404 and that the lifetime gift count is one lower than the total just checked, for
+   each gift deleted.
 
 It is a 422 without `merge_into` or when that is the sync's own contact, a 404 when the contact to keep does
 not exist, and a 409 when both hold an open-ended pledge or the sync's contact is gone or has changed.

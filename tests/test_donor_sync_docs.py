@@ -236,6 +236,17 @@ def test_the_hand_entered_gift_is_deleted_only_after_the_merge():
     assert "gifts?contact_id={id}&limit=500" in steps[look]
 
 
+def test_a_gift_deleted_after_the_merge_is_saved_first_and_checked():
+    steps = _merge_steps()
+    assert re.search(r"save the hand-entered gift's GET under `local/donor-backups/`", steps["3"])
+    assert re.search(r"campaign split, ask him whether to carry the campaign to the synced gift", steps["3"])
+    # GiftResponse carries contact_id; PATCH /gifts/{id}/campaign takes campaign_id (live openapi.json, 2026-12-23).
+    order = ["synced gift's GET shows the kept contact's `contact_id`", "stop and tell Brian",
+             "`PATCH /api/v1/gifts/{id}/campaign`", "delete the hand-entered gift", "answers 404", "one lower"]
+    places = [steps["6"].find(words) for words in order]
+    assert -1 not in places and places == sorted(places), dict(zip(order, places))
+
+
 def test_merge_into_looks_for_one_gift_on_both_contacts_first():
     """_find_hand_entered_twin looks only at the donation's own contact, so a check entered by hand on
     the existing contact and the same donation on the sync's contact both arrive, uncounted by step 7."""
