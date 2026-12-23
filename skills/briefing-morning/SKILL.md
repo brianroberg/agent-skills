@@ -145,7 +145,7 @@ resp=$(printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -s
 rc=$?
 code="${resp##*$'\n'}"
 body="${resp%$'\n'*}"
-if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
+if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r 'type' 2>/dev/null)" != "array" ]; then
     echo "DONOR TASK READ FAILED (curl exit $rc, HTTP ${code:-none}) - the donor tasks are unknown, not none"
     printf '%s' "$body" | jq -r '.detail // .' 2>/dev/null
 else

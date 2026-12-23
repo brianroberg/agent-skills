@@ -155,7 +155,7 @@ class _EmailAgent:
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 agent.keys.append(self.headers.get_all("X-API-Key"))
-                body = json.dumps(agent.body).encode()
+                body = agent.body if isinstance(agent.body, bytes) else json.dumps(agent.body).encode()
                 self.send_response(agent.status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -287,8 +287,11 @@ def _run_donor_read(url: str, **env: str) -> str:
 @pytest.mark.parametrize("status, body, shown", [
     (500, {"detail": "synthetic fault"}, ("HTTP 500", "synthetic fault")),
     (403, {"detail": "Invalid API key"}, ("HTTP 403", "Invalid API key")),
+    (200, b"<html>synthetic page</html>", ("HTTP 200",)),
+    (200, b"", ("HTTP 200",)),
+    (200, {"detail": "synthetic object"}, ("HTTP 200", "synthetic object")),
     (None, None, ("curl exit 7",)),
-], ids=["fault", "bad-key", "unreachable"])
+], ids=["fault", "bad-key", "html", "empty-body", "not-a-list", "unreachable"])
 def test_briefing_reports_a_failed_donor_task_read(email_agent, status, body, shown):
     if status is None:
         email_agent.close()
@@ -299,8 +302,9 @@ def test_briefing_reports_a_failed_donor_task_read(email_agent, status, body, sh
     assert "the donor tasks are unknown, not none" in out and all(text in out for text in shown)
 
 
-def test_briefing_prints_the_donor_tasks_it_reads(email_agent):
-    email_agent.body = [{"id": 1, "description": "synthetic task"}]
+@pytest.mark.parametrize("tasks", [[{"id": 1, "description": "synthetic task"}], []], ids=["one", "none"])
+def test_briefing_prints_the_donor_tasks_it_reads(email_agent, tasks):
+    email_agent.body = tasks
     out = _run_donor_read(email_agent.url)
     assert json.loads(out) == email_agent.body
 
