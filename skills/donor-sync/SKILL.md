@@ -185,17 +185,25 @@ person.** So:
 2. Check that the id still names the contact the sync created: its GET should show an
    `external_donors` row whose `donor_code` is the item's `people_id`. If not, stop and tell Brian,
    because a deleted contact's id can be given to a new one.
-3. Follow steps 2 to 5 of *Merge a Duplicate Contact* in `donor-contact-manage` (save the records,
+3. Look for one gift recorded on both contacts, because the merge would count it twice. The sync
+   compares a donation only with gifts on its own contact, so it does not hold one that Brian entered
+   by hand on the other, and the total checked in step 6 would not show it. Read
+   `GET /api/v1/gifts?contact_id={id}&limit=500` for each contact and pair the gifts of the
+   same amount dated within 14 days of each other. Show Brian each pair. If he says it is one gift,
+   agree with him what happens to the hand-entered one (null `external_gift_code` on its own
+   `GET /api/v1/gifts/{id}`). *Deleting Gifts* in `donor-gifts` covers a delete, which takes its
+   campaign or pledge split too.
+4. Follow steps 2 to 5 of *Merge a Duplicate Contact* in `donor-contact-manage` (save the records,
    read the preview, compare the fields, ask Brian, set the values he chose). The sync's contact is
    the duplicate.
-4. Send this in place of its step 6. `merge_into` is the contact to keep:
+5. Send this in place of its step 6. `merge_into` is the contact to keep:
    ```
    POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve
    Header: X-API-Key: [from TOOLS.md]
    Body: { "action": "merge_into", "merge_into": 42 }
    ```
-5. Check the result as its step 7 says. The response carries `merged_into`, `deleted_id` and the
-   preview's counts, and the item is resolved in the same step.
+6. Check the result as its step 7 says. The response carries `merged_into`, `deleted_id` and the
+   preview's counts, and the item is resolved in the same step. Then do what he agreed to in step 3.
 
 It is a 422 without `merge_into` or when that is the sync's own contact, a 404 when the contact to keep does
 not exist, and a 409 when both hold an open-ended pledge or the sync's contact is gone or has changed.

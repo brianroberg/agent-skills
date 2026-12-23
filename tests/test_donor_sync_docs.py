@@ -205,6 +205,21 @@ def test_merge_into_says_which_contact_survives_and_who_decides():
     )
 
 
+def test_merge_into_looks_for_one_gift_on_both_contacts_first():
+    """_find_hand_entered_twin looks only at the donation's own contact, so a check entered by hand on
+    the existing contact and the same donation on the sync's contact both arrive, uncounted by step 7."""
+    text = _section(_text(), MERGE_HEADING)
+    steps = {n: _norm(body) for n, body in re.findall(r"^(\d)\. (.*?)(?=^\d\. |^\n)", text + "\n\n", re.MULTILINE | re.DOTALL)}
+    look = next((n for n, body in steps.items() if "gifts?contact_id=" in body), None)
+    send = next(n for n, body in steps.items() if '"action": "merge_into"' in body)
+    assert look and look < send, "no step before the merge compares the two contacts' gifts"
+    assert re.search(r"same amount dated within 14 days", steps[look]), "does not say which gifts make a pair"
+    assert re.search(r"Show Brian each pair", steps[look]) and re.search(r"agree[^.]*hand-entered", steps[look])
+    assert re.search(r"total[^.]*would not show it", steps[look]), "does not say the merge's own check misses it"
+    # GiftListResponse has no external_gift_code; GiftResponse does (live openapi.json, 2026-12-23).
+    assert re.search(r"null `external_gift_code` on its own `GET /api/v1/gifts/\{id\}`", steps[look])
+
+
 def test_a_409_goes_to_brian_not_to_another_action():
     section = _norm(_section(_text(), "Resolve Pending Item"))
     assert "Tell Brian about a 409 rather than trying another action." in section
