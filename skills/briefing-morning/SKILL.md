@@ -61,21 +61,46 @@ is clear it is `{"briefing": "Your daily calendar is clear...", "highlights": []
 
 **Token.** When `EMAIL_AGENT_TOKEN` is set, every call to `$EMAIL_AGENT_URL` below except `/health` sends it as `Authorization: Bearer <token>`, which `curl` reads from standard input (`-H @-`), so the token is never on a command line. When it is unset or empty, no `Authorization` header is sent. Do not add `-v`, `--trace` or `set -x` to these calls: each one prints the header.
 
+Both reads check the HTTP status **and** the body's `success` flag: when Gmail cannot be
+reached, the email agent answers `200` with `success: false` and an empty list.
+
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/search" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 60 -X POST "$EMAIL_AGENT_URL/search" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"query": "is:unread", "folder": "INBOX", "limit": 10}' \
-    | jq .
+    -d '{"query": "is:unread", "folder": "INBOX", "limit": 10}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success')" != "true" ]; then
+    echo "EMAIL READ FAILED (curl exit $rc, HTTP ${code:-none}) - the inbox is unknown, not empty"
+    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq '.messages'
+fi
 ```
+
+Only `success: true` with an empty list means there is no unread mail. If the read failed,
+carry on with the other steps and report the failure as Step 5 says.
 
 Review the returned message stubs (subject, sender, snippet). For any that look urgent or important, get a summary:
 
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/summarize" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 120 -X POST "$EMAIL_AGENT_URL/summarize" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"message_id": "MESSAGE_ID_HERE"}' \
-    | jq -r '.answer'
+    -d '{"message_id": "MESSAGE_ID_HERE"}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success')" != "true" ]; then
+    echo "SUMMARIZE FAILED (curl exit $rc, HTTP ${code:-none}) - the summary is missing"
+    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq -r '.answer'
+fi
 ```
+
+The summary is at top-level `.answer`; the calendar agent's `data` wrapper is not used here.
+If one summary fails, list that message from its stub and say its summary is missing.
 
 ### Step 3: Task Status Check
 
@@ -123,6 +148,7 @@ see the `donor-tasks` skill and Phase C of `/workspace/vikunja-port/CUTOVER-RUNB
 ### Step 5: Synthesize
 
 After getting all responses, synthesize them into a coherent briefing that:
+- Says so plainly if email was not read: when Step 2 printed `EMAIL READ FAILED`, say near the top that email could not be read, and quote the error it printed. Do not say or imply that there is no mail
 - Highlights priorities for the day
 - Notes any conflicts between meetings and email deadlines
 - Suggests time blocks for email responses
@@ -150,6 +176,10 @@ LLM failure, `504` no answer in time. For a read, a non-200 means *the answer is
 missing*, not that the calendar is empty. Never present a failed read as "nothing
 scheduled".
 
+The email agent is different: a failed read can also come back as **HTTP 200 with
+`"success": false`**, an empty `messages` or `answer`, and the reason in `error`. That is why
+the Step 2 commands check `.success` as well as the status.
+
 **Do not bolt `-w '\n%{http_code}'` onto a piped `curl ... | jq ...` command.** `jq`
 then reads the trailing status line as a second JSON document and dies on it —
 `jq: error (at <stdin>:1): Cannot index number with string "events"`, exit status 5,
@@ -173,6 +203,6 @@ fi
 A real read starts with the token idiom, as the commands above do;
 `/health` is the one route that needs none.
 
-The commands under *Usage* above are already in this form — copy one and change the
-URL, the payload and the final `jq` filter. Any remaining `curl -s ... | jq ...`
+The calendar and email commands under *Usage* above are already in this form — copy one for
+the same agent and change the URL, the payload and the final `jq` filter. Any remaining `curl -s ... | jq ...`
 snippet in this file illustrates request shape only; do not run it as the real read.

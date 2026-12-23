@@ -6,19 +6,29 @@ Its read routes (``/search``, ``/summarize``, ``/ask-about``,
 ``/batch-summarize``) signal failure two ways -- a non-200 status from FastAPI
 (405, 422) or an HTTP 200 whose body has ``"success": false`` -- and both look
 like "nothing found" to a reader that pipes ``curl`` straight into ``jq``.
-These tests pin the skill text to those facts; they read the SKILL.md files
-only and make no network calls.
+These tests pin the skill text to those facts, and run each documented read
+against a local stub (section 4). They make no calls beyond 127.0.0.1.
+
+``briefing-morning`` reads the same routes, so it is held to the same gate
+(agent-skills #16).
 """
 
+import json
+import os
 import re
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
 from tests.conftest import SKILLS_DIR
+from tests.conftest import section as _section
 
 EMAIL_SKILLS = sorted(SKILLS_DIR.glob("email-*/SKILL.md"))
-READ_SKILLS = [SKILLS_DIR / "email-ask" / "SKILL.md", SKILLS_DIR / "email-triage" / "SKILL.md"]
+BRIEFING = SKILLS_DIR / "briefing-morning" / "SKILL.md"
+READ_SKILLS = [SKILLS_DIR / "email-ask" / "SKILL.md", SKILLS_DIR / "email-triage" / "SKILL.md", BRIEFING]
 READ_ENDPOINTS = ("search", "summarize", "ask-about", "batch-summarize")
 
 _ids = lambda p: p.parent.name
@@ -120,4 +130,120 @@ def test_read_skills_extract_top_level_answer(skill_path: Path):
     text = skill_path.read_text()
     assert re.search(r"jq -r '\.answer'", text), (
         f"{skill_path.parent.name}: no jq filter reads the top-level .answer of /summarize or /ask-about"
+    )
+
+
+# ── 4. Each documented read, run as written, says "FAILED" when the read failed ──
+
+
+READ_BLOCKS = [
+    pytest.param(block, id=f"{path.parent.name}-{re.search(r'_AGENT_URL/([a-z-]+)', block)[1]}")
+    for path in READ_SKILLS
+    for block in _read_curl_blocks(path.read_text())
+]
+ERROR = "Proxy error: synthetic"
+
+
+class _EmailAgent:
+    """A local stand-in for the email agent that gives every request one set answer."""
+
+    def __init__(self):
+        self.status, self.body = 200, {}
+        agent = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = json.dumps(agent.body).encode()
+                self.send_response(agent.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def email_agent():
+    agent = _EmailAgent()
+    yield agent
+    agent.close()
+
+
+def _run(block: str, url: str) -> str:
+    # The environment is built from scratch, so no real token can reach the stub.
+    done = subprocess.run(["bash", "-c", block], env={"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url},
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    return done.stdout
+
+
+@pytest.mark.parametrize("block", READ_BLOCKS)
+def test_a_200_with_success_false_is_reported_as_a_failure(email_agent, block):
+    email_agent.body = {"success": False, "messages": [], "results": [], "answer": "", "error": ERROR}
+    out = _run(block, email_agent.url)
+    assert "FAILED" in out and ERROR in out, f"a failed read printed only {out!r}"
+
+
+@pytest.mark.parametrize("block", READ_BLOCKS)
+def test_a_non_200_is_reported_with_its_status_and_detail(email_agent, block):
+    email_agent.status, email_agent.body = 405, {"detail": "Method Not Allowed"}
+    out = _run(block, email_agent.url)
+    assert "FAILED" in out and "HTTP 405" in out and "Method Not Allowed" in out, f"a 405 printed only {out!r}"
+
+
+@pytest.mark.parametrize("block", READ_BLOCKS)
+def test_an_agent_that_cannot_be_reached_is_reported_as_a_failure(email_agent, block):
+    email_agent.close()
+    out = _run(block, email_agent.url)
+    assert "FAILED" in out and "curl exit 7" in out, f"a refused connection printed only {out!r}"
+
+
+@pytest.mark.parametrize("block", READ_BLOCKS)
+def test_a_successful_read_prints_the_payload(email_agent, block):
+    payload = "synthetic payload"
+    email_agent.body = {"success": True, "messages": [{"subject": payload}], "results": [{"summary": payload}],
+                        "answer": payload, "error": None}
+    out = _run(block, email_agent.url)
+    assert payload in out and "FAILED" not in out
+
+
+# ── 5. The morning briefing says email could not be read, not that there is none (#16) ──
+
+
+def _briefing_section(heading: str) -> str:
+    return " ".join(_section(BRIEFING.read_text(), heading).split())
+
+
+def test_briefing_treats_only_a_successful_empty_read_as_no_unread_mail():
+    step = _briefing_section("Step 2: Get Unread Emails")
+    assert re.search(r"Only `success: true` with an empty list means there is no unread mail", step), (
+        "Step 2 does not say when an empty list means no unread mail"
+    )
+    assert ".data." not in step, "Step 2 reads a `.data.*` path; the email agent's responses are flat"
+
+
+def test_briefing_says_plainly_that_email_could_not_be_read():
+    step = _briefing_section("Step 5: Synthesize")
+    assert re.search(r"`EMAIL READ FAILED`[^.]*say[^.]*email could not be read[^.]*error", step), (
+        "Step 5 does not say to report a failed email read, with its error"
+    )
+    assert re.search(r"(?i)do not say or imply that there is no mail", step), (
+        "Step 5 does not rule out reading a failed email read as an empty inbox"
+    )
+
+
+def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses():
+    text = _briefing_section("Non-200 responses")
+    assert re.search(r"email agent[^.]*\*\*HTTP 200 with `\"success\": false`\*\*", text), (
+        "the status section covers the calendar agent only"
     )
