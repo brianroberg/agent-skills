@@ -179,9 +179,9 @@ This deletes the contact the sync created (`contact_id` in the item's `data`) an
 to the contact you name. **It cannot be undone, and nothing checks that the two are the same
 person.** So:
 
-1. Send it only when Brian has confirmed the exact pair: show him both names and ids, and which one
-   goes. `suggested_matches` compares names only, so a match there is a question for him, not an
-   answer.
+1. Send it only when Brian has confirmed the exact pair: show him both names and ids and which one
+   goes, and tell him that the merge cannot be undone. `suggested_matches` compares names only, so a
+   match there is a question for him, not an answer.
 2. Check that the id still names the contact the sync created: its GET should show an
    `external_donors` row whose `donor_code` is the item's `people_id`. If not, stop and tell Brian,
    because a deleted contact's id can be given to a new one.

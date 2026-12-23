@@ -200,6 +200,7 @@ def test_merge_into_says_which_contact_survives_and_who_decides():
     assert "`merge_into` is the contact to keep:" in section, "does not say merge_into names the survivor"
     assert "The sync's contact is the duplicate." in section, "does not say which contact is deleted"
     assert "Send it only when Brian has confirmed the exact pair" in section, "the merge does not wait for Brian"
+    assert re.search(r"tell him that the merge cannot be undone", section), "Brian confirms without hearing it is final"
     assert re.search(r"`donor_code` is the item's `people_id`\. If not, stop and tell Brian", section), (
         "does not stop when the id names another contact"
     )
