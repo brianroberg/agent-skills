@@ -140,8 +140,17 @@ deferring) goes through the matching `vikunja-*` skill, not through this one.
 
 ```bash
 # Pending donor tasks, straight from the donor system
-curl -s "https://donor-management.fly.dev/api/v1/tasks?status=pending" \
-    -H "X-API-Key: $DONOR_API_KEY" | jq .
+resp=$(curl -sS --max-time 60 -w '\n%{http_code}' "https://donor-management.fly.dev/api/v1/tasks?status=pending" \
+    -H "X-API-Key: $DONOR_API_KEY")
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ] || [ "$code" != "200" ]; then
+    echo "DONOR TASK READ FAILED (curl exit $rc, HTTP ${code:-none}) - the donor tasks are unknown, not none"
+    printf '%s' "$body" | jq -r '.detail // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq .
+fi
 ```
 
 The donor system is the source of truth for these. The old cross-system view
@@ -152,6 +161,7 @@ see the `donor-tasks` skill and Phase C of `/workspace/vikunja-port/CUTOVER-RUNB
 
 After getting all responses, synthesize them into a coherent briefing that:
 - Says so plainly if email was not read: when Step 2 printed `EMAIL READ FAILED`, say near the top that email could not be read, and quote the error it printed. Do not say or imply that there is no mail
+- Says the same of donor tasks if Step 4 printed `DONOR TASK READ FAILED`: they could not be read, and the error it printed
 - Highlights priorities for the day
 - Notes any conflicts between meetings and email deadlines
 - Suggests time blocks for email responses
@@ -206,6 +216,6 @@ fi
 A real read starts with the token idiom, as the commands above do;
 `/health` is the one route that needs none.
 
-The calendar and email commands under *Usage* above are already in this form — copy one for
-the same agent and change the URL, the payload and the final `jq` filter. Any remaining `curl -s ... | jq ...`
-snippet in this file illustrates request shape only; do not run it as the real read.
+The calendar, email and donor commands under *Usage* above are already in this form — copy one for
+the same service and change the URL, the payload and the final `jq` filter. The donor command sends
+an `X-API-Key` header instead of the token.

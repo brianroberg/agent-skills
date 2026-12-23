@@ -161,6 +161,8 @@ class _EmailAgent:
                 self.end_headers()
                 self.wfile.write(body)
 
+            do_GET = do_POST
+
             def log_message(self, *args):
                 pass
 
@@ -269,6 +271,45 @@ def test_briefing_search_prints_the_marker_step_5_looks_for(email_agent):
     out = _run(search, email_agent.url)
     assert _marker_step_5_reports(2) in out, f"Step 5 looks for words a failed search does not print: {out!r}"
     assert "the inbox is unknown, not empty" in out, f"a failed search reads as an answer: {out!r}"
+
+
+DONOR_APP = "https://donor-management.fly.dev"
+
+
+def _run_donor_read(url: str) -> str:
+    """Step 4's block with the donor app's address swapped for the stub's; its key is not in _run's environment."""
+    [block] = [b for b in _bash_blocks(BRIEFING.read_text()) if DONOR_APP in b]
+    assert block.count("://") == block.count(DONOR_APP), "the block names an address other than the donor app's"
+    return _run(block.replace(DONOR_APP, url), url)
+
+
+@pytest.mark.parametrize("status, body, shown", [
+    (500, {"detail": "synthetic fault"}, ("HTTP 500", "synthetic fault")),
+    (403, {"detail": "Invalid API key"}, ("HTTP 403", "Invalid API key")),
+    (None, None, ("curl exit 7",)),
+], ids=["fault", "bad-key", "unreachable"])
+def test_briefing_reports_a_failed_donor_task_read(email_agent, status, body, shown):
+    if status is None:
+        email_agent.close()
+    else:
+        email_agent.status, email_agent.body = status, body
+    out = _run_donor_read(email_agent.url)
+    assert _marker_step_5_reports(4) in out, f"a failed donor read printed only {out!r}"
+    assert "the donor tasks are unknown, not none" in out and all(text in out for text in shown)
+
+
+def test_briefing_prints_the_donor_tasks_it_reads(email_agent):
+    email_agent.body = [{"id": 1, "description": "synthetic task"}]
+    out = _run_donor_read(email_agent.url)
+    assert json.loads(out) == email_agent.body
+
+
+def test_briefing_has_no_unchecked_read_and_calls_none_an_illustration():
+    text = BRIEFING.read_text()
+    for block in _bash_blocks(text):
+        if "curl" in block:
+            assert not re.search(r"\|\s*jq", _curl_invocation(block)) and "%{http_code}" in block, block
+    assert "request shape only" not in text, "calls a command that is the real read an illustration"
 
 
 def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses():
