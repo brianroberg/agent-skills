@@ -9,6 +9,10 @@ like "nothing found" to a reader that pipes ``curl`` straight into ``jq``.
 These tests pin the skill text to those facts, and run each documented read
 against a local stub (section 4). They make no calls beyond 127.0.0.1.
 
+The write and draft calls are held to the same gate (agent-skills #55, section 6),
+with one more outcome: a write that got no answer may have gone through. Response
+shapes: ``email_server.py`` on email-agent ``main``, 2026-12-23.
+
 ``briefing-morning`` reads the same routes, so it is held to the same gate
 (agent-skills #16).
 """
@@ -149,12 +153,17 @@ class _EmailAgent:
 
     def __init__(self):
         self.status, self.body, self.keys = 200, {}, []
+        self.requests, self.drops_the_answer = [], False
         agent = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 agent.keys.append(self.headers.get_all("X-API-Key"))
+                agent.requests.append((self.command, self.path, json.loads(sent) if sent else None))
+                if agent.drops_the_answer:
+                    self.close_connection = True
+                    return
                 body = agent.body if isinstance(agent.body, bytes) else json.dumps(agent.body).encode()
                 self.send_response(agent.status)
                 self.send_header("Content-Type", "application/json")
@@ -162,7 +171,7 @@ class _EmailAgent:
                 self.end_headers()
                 self.wfile.write(body)
 
-            do_GET = do_POST
+            do_GET = do_DELETE = do_POST
 
             def log_message(self, *args):
                 pass
@@ -329,4 +338,127 @@ def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses(
     text = _briefing_section("Non-200 responses")
     assert re.search(r"email agent[^.]*\*\*HTTP 200 with `\"success\": false`\*\*", text), (
         "the status section covers the calendar agent only"
+    )
+
+
+# ── 6. Each documented write, run as written, says when it failed and when nobody knows (#55) ──
+
+
+WRITE_SKILLS = [SKILLS_DIR / name / "SKILL.md" for name in ("email-archive", "email-label", "email-mark-read")]
+
+
+def _method(block: str) -> str:
+    m = re.search(r"-X ([A-Z]+)", _curl_invocation(block))
+    return m[1] if m else "GET"
+
+
+def _route(block: str) -> str:
+    return re.search(r'\$EMAIL_AGENT_URL(/[^"]*)"', block)[1]
+
+
+def _other_curl_blocks(text: str) -> list[str]:
+    """Every block that calls the email agent and is not one of the reads of section 2."""
+    reads = _read_curl_blocks(text)
+    return [b for b in _bash_blocks(text) if "$EMAIL_AGENT_URL/" in b and b not in reads]
+
+
+def _block_params(blocks) -> list:
+    return [pytest.param(b, id=f"{name}-{_method(b)}-{_route(b)}") for name, b in blocks]
+
+
+_OTHER_BLOCKS = [(p.parent.name, b) for p in WRITE_SKILLS for b in _other_curl_blocks(p.read_text())]
+WRITE_BLOCKS = _block_params((name, b) for name, b in _OTHER_BLOCKS if _method(b) != "GET")
+
+WRITE_CALLS = {
+    ("email-archive", "POST", "/archive"),
+    ("email-label", "POST", "/apply-label"),
+    ("email-mark-read", "POST", "/mark-read"),
+}
+DONE = {"success": True, "message": "synthetic payload", "error": None}
+
+
+def test_every_known_write_call_is_found():
+    assert {(name, _method(b), _route(b)) for name, b in _OTHER_BLOCKS} == WRITE_CALLS
+
+
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_a_write_sends_one_request_as_documented(email_agent, block):
+    email_agent.body = DONE
+    _run(block, email_agent.url)
+    [(method, path, sent)] = email_agent.requests
+    assert (method, path) == (_method(block), _route(block))
+    assert (sent is None) == ("-d '" not in block)
+
+
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_a_successful_write_prints_the_answer(email_agent, block):
+    email_agent.body = DONE
+    out = _run(block, email_agent.url)
+    assert "synthetic payload" in out
+    assert not re.search("FAILED|UNKNOWN|WARNING", out), out
+
+
+@pytest.mark.parametrize("body", [{"success": False, "message": "", "error": ERROR},
+                                  {"success": False, "message": ERROR, "error": None}], ids=["error", "message"])
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_a_write_answered_200_with_success_false_is_a_failure(email_agent, block, body):
+    """A failed draft delete puts its reason in `message`; the other routes use `error`."""
+    email_agent.body = body
+    out = _run(block, email_agent.url)
+    assert "FAILED (HTTP 200)" in out and ERROR in out, f"a failed write printed only {out!r}"
+
+
+@pytest.mark.parametrize("status, body, shown", [(500, {"detail": ERROR}, ERROR), (400, {"detail": ERROR}, ERROR),
+                                                 (200, b"<html>synthetic page</html>", ""), (500, b"", "")],
+                         ids=["500", "400", "html", "empty-body"])
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_a_write_without_a_usable_answer_is_a_failure(email_agent, block, status, body, shown):
+    email_agent.status, email_agent.body = status, body
+    out = _run(block, email_agent.url)
+    assert f"FAILED (HTTP {status})" in out and shown in out, f"a failed write printed only {out!r}"
+    assert re.search(r"unless the status is 4xx, \w[^\n]* before repeating the call", out), (
+        f"does not say to look before repeating the call: {out!r}"
+    )
+
+
+@pytest.mark.parametrize("cause, curl_exit", [("dropped", 52), ("unreachable", 7)])
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_a_write_that_got_no_answer_is_unknown(email_agent, block, cause, curl_exit):
+    """The stand-in receives the "dropped" request and never answers: the write may have gone through."""
+    if cause == "dropped":
+        email_agent.drops_the_answer = True
+    else:
+        email_agent.close()
+    out = _run(block, email_agent.url)
+    assert f"UNKNOWN (curl exit {curl_exit}" in out and "FAILED" not in out, f"no answer printed only {out!r}"
+    assert re.search(r"may or may not have [^\n]*; \w[^\n]* before repeating the call", out), (
+        f"does not say to look before repeating the call: {out!r}"
+    )
+
+
+@pytest.mark.parametrize("skill_path", WRITE_SKILLS, ids=_ids)
+def test_a_hung_write_gives_up_before_the_shell_tool_does(skill_path):
+    """Claude Code's Bash tool stops a command after 120 s, and a stopped command prints no UNKNOWN line."""
+    text = skill_path.read_text()
+    for block in _other_curl_blocks(text):
+        limit = re.search(r"--max-time (\d+)", _curl_invocation(block))
+        assert limit, f"{_route(block)} has no --max-time"
+        assert int(limit[1]) < 120 or f"`timeout: {int(limit[1]) + 30}000`" in text, (
+            f"{_route(block)} may run {limit[1]} s and the skill does not say to raise the Bash timeout"
+        )
+
+
+@pytest.mark.parametrize("skill_path", WRITE_SKILLS, ids=_ids)
+def test_write_skills_say_what_each_outcome_means(skill_path):
+    text = " ".join(skill_path.read_text().split())
+    assert re.search(r"`FAILED`[^.]*not done[^.]*error", text), "does not say to report a failure with its error"
+    assert re.search(r"`UNKNOWN`[^.]*may have gone through", text), "does not say what an unanswered write means"
+    assert "`ReadTimeout`" in text, "does not say that the agent can lose the answer too"
+
+
+@pytest.mark.parametrize("skill_path", [p for p in WRITE_SKILLS if p.parent.name != "email-draft"], ids=_ids)
+def test_message_writes_say_how_to_look_at_the_message(skill_path):
+    text = " ".join(skill_path.read_text().split())
+    assert re.search(r"`/search`[^.]*without a `folder`[^.]*`labels`", text), (
+        "does not say how to see whether the change reached the message"
     )

@@ -21,13 +21,36 @@ Requires `EMAIL_AGENT_URL` environment variable to be set.
 When this skill is invoked with an email ID, run:
 
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/mark-read" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 110 -X POST "$EMAIL_AGENT_URL/mark-read" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"email_id": "EMAIL_ID_HERE"}' \
-    | jq .
+    -d '{"email_id": "EMAIL_ID_HERE"}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ]; then
+    echo "MARK-READ UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been marked read; look at the message before repeating the call"
+elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
+    echo "MARK-READ FAILED (HTTP $code) - the email was not reported as marked read; unless the status is 4xx, look at the message before repeating the call"
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq .
+fi
 ```
 
 Replace `EMAIL_ID_HERE` with the actual email ID.
+
+## Reading the answer
+
+The command checks both the HTTP status and the body's `success`, and prints one of:
+
+- **the JSON answer, with `success: true`**: done.
+- **`FAILED`**: report the change as not done, and quote the error printed under it.
+- **`UNKNOWN`**: no answer came back, and the change may have gone through. Say so. An error
+  that names a lost connection or a timeout (`ReadTimeout`, say) under a `FAILED` line means
+  the same: the email agent itself got no answer from the Gmail proxy.
+
+To look at the message, run the `/search` that finds it (see `email-ask`) without a `folder`,
+and read its `labels`: a message marked read has no `UNREAD`.
 
 ## Example
 
