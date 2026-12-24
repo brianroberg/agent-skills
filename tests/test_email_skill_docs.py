@@ -149,7 +149,10 @@ ERROR = "Proxy error: synthetic"
 
 
 class _EmailAgent:
-    """A local stand-in for the email agent that gives every request one set answer."""
+    """A local stand-in for the email agent that gives every request one set answer.
+
+    It refuses a body without the JSON content type, as the donor app does (FastAPI's strict check).
+    """
 
     def __init__(self):
         self.status, self.body, self.keys = 200, {}, []
@@ -160,12 +163,18 @@ class _EmailAgent:
             def do_POST(self):
                 sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 agent.keys.append(self.headers.get_all("X-API-Key"))
+                if sent and self.headers.get("Content-Type") != "application/json":
+                    self._answer(422, b'{"detail": "the body is not JSON by its content type"}')
+                    return
                 agent.requests.append((self.command, self.path, json.loads(sent) if sent else None))
                 if agent.drops_the_answer:
                     self.close_connection = True
                     return
                 body = agent.body if isinstance(agent.body, bytes) else json.dumps(agent.body).encode()
-                self.send_response(agent.status)
+                self._answer(agent.status, body)
+
+            def _answer(self, status, body):
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

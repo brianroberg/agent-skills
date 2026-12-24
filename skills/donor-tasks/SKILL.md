@@ -35,8 +35,9 @@ printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS "http
 
 Start each request below that you send with `curl` this way, and change the rest. When the
 variable is unset or empty, no key is sent and the app refuses the call. Standard input
-carries the header, so give a JSON body as `-d '...'` or `-d @FILE`, not `-d @-`. Do not add
-`-v`, `--trace` or `set -x`: each one prints the key.
+carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. Do not add `-v`,
+`--trace` or `set -x`: each one prints the key.
 
 ## How Donor Tasks Work
 

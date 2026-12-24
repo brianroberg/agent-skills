@@ -29,8 +29,9 @@ standard input (`-H @-`), so that it is not on a command line, where a process l
 
 Start each request below that you send with `curl` this way, and change the rest. When the
 variable is unset or empty, no key is sent and the app refuses the call. Standard input
-carries the header, so give a JSON body as `-d '...'` or `-d @FILE`, not `-d @-`. Do not add
-`-v`, `--trace` or `set -x`: each one prints the key.
+carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. Do not add `-v`,
+`--trace` or `set -x`: each one prints the key.
 """
 
 _ids = lambda p: p.parent.name
@@ -88,7 +89,9 @@ def test_the_command_sends_the_key_only_when_there_is_one(donor_app, env, sent):
 
 
 def test_the_command_takes_a_json_body_beside_the_key(donor_app):
-    command = _the_command().replace(DONOR_APP, donor_app.url) + """ -X POST -d '{"note": "synthetic"}'"""
+    """The body goes the way the note writes it: `...-d '...'`, with the note's own options before it."""
+    options = re.search(r"JSON body as\s+`([^`]*-d) '\.\.\.'`", NOTE)[1]
+    command = _the_command().replace(DONOR_APP, donor_app.url) + f""" -X POST {options} '{{"note": "synthetic"}}'"""
     _run(command, donor_app.url, DONOR_API_KEY="synthetic-key")
     assert donor_app.keys == [["synthetic-key"]]
     assert [sent for _, _, sent in donor_app.requests] == [{"note": "synthetic"}]
