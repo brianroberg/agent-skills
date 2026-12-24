@@ -15,8 +15,7 @@ information from multiple specialist agents.
 Requires environment variables:
 - `EMAIL_AGENT_URL` - Email agent server
 - `CALENDAR_AGENT_URL` - Calendar agent server
-
-Donor Management credentials in `/workspace/TOOLS.md`.
+- `DONOR_API_KEY` - Donor app API key, for the donor task step
 
 The task-status step does not run its own queries: it calls the `vikunja-*` skills in
 Brian's workspace (`/workspace/.claude/skills/`), which carry their own configuration

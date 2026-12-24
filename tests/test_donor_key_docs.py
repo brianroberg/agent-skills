@@ -14,7 +14,7 @@ import pytest
 
 from tests.conftest import SKILLS_DIR
 from tests.conftest import section as _section
-from tests.test_email_skill_docs import APOSTROPHE, DONOR_APP, _bash_blocks, _complete, _EmailAgent, _run
+from tests.test_email_skill_docs import APOSTROPHE, BRIEFING, DONOR_APP, _bash_blocks, _complete, _EmailAgent, _run
 
 DONOR_SKILLS = sorted(SKILLS_DIR.glob("donor-*/SKILL.md"))
 IDIOM = """printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- """
@@ -72,7 +72,6 @@ def test_every_documented_request_points_at_the_note(skill_path):
     headers = [line.strip() for line in text.splitlines() if re.match(r"\s*Header:", line)]
     assert headers and set(headers) == {POINTER}
     assert re.findall(r"X-API-Key:.*", text) == re.findall(r"X-API-Key: \$DONOR_API_KEY\}.*", text)
-    assert "credentials in `/workspace/TOOLS.md`" not in text, "sends the reader to TOOLS.md for the key"
 
 
 @pytest.mark.parametrize("skill_path", DONOR_SKILLS, ids=_ids)
@@ -81,6 +80,15 @@ def test_every_donor_curl_that_needs_a_key_uses_the_idiom(skill_path):
     calls = [line for b in _bash_blocks(skill_path.read_text()) for line in b.splitlines()
              if re.search(r"\bcurl\b", line) and "/openapi.json" not in line]
     assert calls and all(line.startswith(IDIOM) for line in calls), calls
+
+
+@pytest.mark.parametrize("skill_path", [*DONOR_SKILLS, BRIEFING], ids=_ids)
+def test_no_skill_sends_the_reader_to_tools_md_for_the_key(skill_path):
+    assert not re.search(r"(?i)credentials (are )?in `/workspace/TOOLS.md`", skill_path.read_text())
+
+
+def test_the_briefing_lists_the_key_among_its_variables():
+    assert "\n- `DONOR_API_KEY` - " in _section(BRIEFING.read_text(), "Prerequisites")
 
 
 def _the_command() -> str:
