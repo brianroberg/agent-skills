@@ -555,3 +555,24 @@ def test_triage_reports_only_what_the_commands_confirmed():
     for marker in ("`FAILED`", "`INCOMPLETE`", "`UNKNOWN`"):
         assert marker in step, f"Step 7 does not say what to do with {marker}"
     assert "unchanged here" not in text, "still says the write commands are unchecked"
+
+
+# /batch-summarize prints each result whole, `degraded` included.
+DEGRADABLE_BLOCKS = [p for p in READ_BLOCKS if re.search("-(summarize|ask-about)$", p.id) and "batch" not in p.id]
+
+
+@pytest.mark.parametrize("block", DEGRADABLE_BLOCKS)
+def test_a_degraded_answer_is_marked(email_agent, block):
+    """`degraded` is true for an answer cut off or salvaged from the model's reasoning trace."""
+    outputs = {}
+    for degraded in (True, False):
+        email_agent.body = {"success": True, "answer": "synthetic payload", "degraded": degraded, "error": None}
+        outputs[degraded] = _run(block, email_agent.url)
+        assert "synthetic payload" in outputs[degraded]
+    assert re.match("DEGRADED (SUMMARY|ANSWER)\n", outputs[True]) and "DEGRADED" not in outputs[False]
+
+
+@pytest.mark.parametrize("skill", ["email-ask", "email-triage"])
+def test_read_skills_say_to_relay_the_degraded_mark(skill):
+    text = " ".join((SKILLS_DIR / skill / "SKILL.md").read_text().split())
+    assert re.search(r"`DEGRADED (SUMMARY|ANSWER)`[^.]*say so", text), "does not say what the DEGRADED line means"

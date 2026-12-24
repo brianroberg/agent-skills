@@ -84,12 +84,15 @@ if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '
     echo "SUMMARIZE FAILED (curl exit $rc, HTTP ${code:-none}) - the summary is missing"
     printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
 else
+    if [ "$(printf '%s' "$body" | jq -r '.degraded')" = "true" ]; then echo "DEGRADED SUMMARY"; fi
     printf '%s' "$body" | jq -r '.answer'
 fi
 ```
 
 `/summarize` returns `{success, answer, degraded, error}` — the text is top-level
 `.answer` (the email agent has no `.data` wrapper, unlike the calendar agent).
+`DEGRADED SUMMARY` above a summary (or `DEGRADED ANSWER` in Step 3) means the text was cut
+off or salvaged from the model's reasoning trace; say so when relaying it.
 
 ### Step 3: Classify Emails
 
@@ -121,6 +124,7 @@ if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '
     echo "ASK-ABOUT FAILED (curl exit $rc, HTTP ${code:-none}) - the answer is missing"
     printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
 else
+    if [ "$(printf '%s' "$body" | jq -r '.degraded')" = "true" ]; then echo "DEGRADED ANSWER"; fi
     printf '%s' "$body" | jq -r '.answer'
 fi
 ```
