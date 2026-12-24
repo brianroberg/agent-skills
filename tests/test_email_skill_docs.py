@@ -481,6 +481,23 @@ def test_a_hung_write_gives_up_before_the_shell_tool_does(skill_path):
         )
 
 
+@pytest.mark.parametrize("cause, curl_exit", [("empty address", 3), ("unknown name", 6), ("refused", 7)])
+@pytest.mark.parametrize("block", WRITE_BLOCKS)
+def test_curl_exits_3_6_and_7_mean_nothing_was_sent(email_agent, block, cause, curl_exit):
+    """curl refuses to look up a .onion name, so this asks no name server."""
+    email_agent.close()
+    url = {"empty address": "", "unknown name": "http://synthetic.onion", "refused": email_agent.url}[cause]
+    assert f"UNKNOWN (curl exit {curl_exit}," in _run(block, url)
+    assert email_agent.requests == []
+
+
+@pytest.mark.parametrize("skill_path", WRITE_SKILLS, ids=_ids)
+def test_write_skills_say_which_unknown_was_not_sent(skill_path):
+    text = " ".join(skill_path.read_text().split())
+    assert ("With the command as shown, curl exit 3, 6 or 7 (an empty address, a name that does not resolve, a refused "
+            "connection) means the request was not sent, so nothing changed.") in text
+
+
 # What a look at the draft or message shows when the change landed. A wrong word here has a finished change repeated.
 OUTCOME_PHRASES = {
     "email-draft": (
@@ -506,7 +523,7 @@ def test_write_skills_say_what_each_outcome_means(skill_path):
     text = " ".join(skill_path.read_text().split())
     assert re.search(r"`FAILED`[^.]*not done[^.]*error", text), "does not say to report a failure with its error"
     assert re.search(r"`UNKNOWN`[^.]*may have gone through", text), "does not say what an unanswered write means"
-    assert re.search(r"`ReadTimeout`[^.]*means the same", text), "does not say that the agent can lose the answer too"
+    assert re.search(r"`ReadTimeout`[^.]*means the same as `UNKNOWN`", text), "does not say that the agent can lose the answer too"
     for phrase in OUTCOME_PHRASES.get(skill_path.parent.name, ()):
         assert phrase in text, f"no longer says: {phrase}"
 

@@ -29,9 +29,11 @@ checks the status and `success`, and prints one of:
   there are none.
 - **`UNKNOWN`** (create, update, delete): no answer came back, and the change may have gone
   through. Say so, and look before repeating the call: repeating a create that did go through
-  leaves two drafts.
+  leaves two drafts. With the command as shown, curl
+  exit 3, 6 or 7 (an empty address, a name that does not resolve, a refused connection) means the
+  request was not sent, so nothing changed.
   An error that names a lost connection or a timeout (`ReadTimeout`, say) under a `FAILED` line
-  means the same, because the email agent itself got no answer from the Gmail proxy. So does
+  means the same as `UNKNOWN`, because the email agent itself got no answer from the Gmail proxy. So does
   `no draft id` in the error of a create.
 
 To look after a create, list the drafts and compare `to` and `subject`. The agent lists

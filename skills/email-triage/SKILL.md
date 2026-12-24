@@ -313,9 +313,11 @@ The write commands in Step 6 check the same two things. `/mark-read`, `/archive`
 `detail`; `/bulk-actions` answers 200 and carries it in `error_count` and each result.
 
 - **`FAILED`**: report the change as not done, and quote the error printed with it.
-- **`UNKNOWN`**: no answer came back, and the change may have gone through. Say so. An error
-  that names a lost connection or a timeout (`ReadTimeout`, say) on a `FAILED` line or under
-  it means the same: the email agent itself got no answer from the Gmail proxy.
+- **`UNKNOWN`**: no answer came back, and the change may have gone through. Say so. With the command as shown, curl
+  exit 3, 6 or 7 (an empty address, a name that does not resolve, a refused connection) means the
+  request was not sent, so nothing changed.
+  An error that names a lost connection or a timeout (`ReadTimeout`, say) on a `FAILED` line or
+  under it means the same as `UNKNOWN`: the email agent itself got no answer from the Gmail proxy.
 
 To look at a message, run the `/search` that finds it without a `folder`, and read its
 `labels`: an archived message has no `INBOX`, one marked read has no `UNREAD`, and
