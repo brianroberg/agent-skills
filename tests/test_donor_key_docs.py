@@ -152,9 +152,10 @@ def test_the_note_says_what_the_status_means_and_to_read_back():
                      r"read the record back before sending anything again", text)
 
 
-def test_the_sync_trigger_gets_more_time_than_the_note_gives():
-    """The import runs inside the request, so the note's limit would cut a long one off."""
-    text = " ".join(_section((SKILLS_DIR / "donor-sync" / "SKILL.md").read_text(), "Trigger a Sync").split())
+@pytest.mark.parametrize("heading", ["Trigger a Sync", "Pull Addresses from DonorHub"])
+def test_a_donorhub_import_gets_more_time_than_the_note_gives(heading):
+    """Both imports run inside the request, so the note's limit would cut a long one off."""
+    text = " ".join(_section((SKILLS_DIR / "donor-sync" / "SKILL.md").read_text(), heading).split())
     assert re.search(r"--max-time (\d+)", _the_command())[1] == "60"
     assert re.search(r"raise the 60 s `--max-time` of \*Sending the key\* to 570[^.]*`timeout: 600000`", text)
 

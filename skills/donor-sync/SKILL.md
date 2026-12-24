@@ -81,7 +81,8 @@ Header: X-API-Key, on standard input (see *Sending the key*)
 
 Pulls contact addresses **from** DonorHub (the upstream donation-processing system, which
 Brian does not control) into the donor management system. Like the donation sync, it runs
-inside the request. It only *creates* an address for a contact with no primary address.
+inside the request, so raise the 60 s `--max-time` of *Sending the key* to 570 and give the
+Bash call `timeout: 600000`. It only *creates* an address for a contact with no primary address.
 Where there is one, each non-blank DonorHub field that differs from it becomes an
 `address_conflict` pending item for manual review rather than an overwrite. A DonorHub row
 whose donor has no local DonorHub donor link (for the configured organization code) becomes
