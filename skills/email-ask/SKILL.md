@@ -63,6 +63,9 @@ else
 fi
 ```
 
+The body is between single quotes, so write an apostrophe in any value as `\u0027`: a plain one
+ends the quote, and the rest of the text becomes shell words.
+
 Request parameters (all optional):
 - `from_addr`: Filter by sender
 - `to_addr`: Filter by recipient

@@ -39,6 +39,9 @@ else
 fi
 ```
 
+The body is between single quotes, so write an apostrophe in any value as `\u0027`: a plain one
+ends the quote, and the rest of the text becomes shell words.
+
 Only when the read **succeeded** (`success: true`) and `messages` is empty: inform the
 user there is nothing to triage and stop. If the read failed, say so and stop — do not
 report an empty inbox.

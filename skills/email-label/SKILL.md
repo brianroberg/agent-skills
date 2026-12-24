@@ -39,6 +39,9 @@ fi
 
 Replace `EMAIL_ID_HERE` and `LABEL_NAME_HERE` with the actual values.
 
+The body is between single quotes, so write an apostrophe in any value as `\u0027`: a plain one
+ends the quote, and the rest of the text becomes shell words.
+
 Common labels: `STARRED`, `IMPORTANT`, or custom label names.
 
 ## Reading the answer

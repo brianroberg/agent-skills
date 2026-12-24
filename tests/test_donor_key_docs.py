@@ -14,7 +14,7 @@ import pytest
 
 from tests.conftest import SKILLS_DIR
 from tests.conftest import section as _section
-from tests.test_email_skill_docs import DONOR_APP, _bash_blocks, _complete, _EmailAgent, _run
+from tests.test_email_skill_docs import APOSTROPHE, DONOR_APP, _bash_blocks, _complete, _EmailAgent, _run
 
 DONOR_SKILLS = sorted(SKILLS_DIR.glob("donor-*/SKILL.md"))
 IDIOM = """printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- """
@@ -32,8 +32,10 @@ standard input (`-H @-`), so that it is not on a command line, where a process l
 Start each request below that you send with `curl` this way, and change the rest. When the
 variable is unset or empty, no key is sent and the app refuses the call. Standard input
 carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
-`-d @FILE`, not `-d @-`); the app refuses a body without that content type. Do not add `-v`,
-`--trace` or `set -x`: each one prints the key.
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. The body
+is between single quotes, so write an apostrophe in any value as `\\u0027`: a plain one ends the
+quote, and the rest of the text becomes shell words. Do not add `-v`, `--trace` or `set -x`:
+each one prints the key.
 
 The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
 a 2xx is done. After a 5xx or no answer (`HTTP 000`) a change may have gone through, so
@@ -105,6 +107,12 @@ def test_the_command_takes_a_json_body_beside_the_key(donor_app):
 
 def _send(donor_app, options: str = ""):
     return _complete(f"{_the_command()} {options}".replace(DONOR_APP, donor_app.url), donor_app.url)
+
+
+def test_the_note_says_how_to_write_an_apostrophe_and_it_arrives(donor_app):
+    assert APOSTROPHE in " ".join(NOTE.split())
+    _send(donor_app, """-H 'Content-Type: application/json' -d '{"last_name": "O\\u0027Example"}'""")
+    assert [sent for _, _, sent in donor_app.requests] == [{"last_name": "O'Example"}]
 
 
 def test_the_status_is_on_stderr_and_the_json_stays_clean(donor_app):

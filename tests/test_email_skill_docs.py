@@ -588,3 +588,41 @@ def test_a_degraded_answer_is_marked(email_agent, block):
 def test_read_skills_say_to_relay_the_degraded_mark(skill):
     text = " ".join((SKILLS_DIR / skill / "SKILL.md").read_text().split())
     assert re.search(r"`DEGRADED (SUMMARY|ANSWER)`[^.]*say so", text), "does not say what the DEGRADED line means"
+
+
+# ── 7. An apostrophe in a value does not end the command's quote (#57 finding 3) ──
+
+
+APOSTROPHE = ("The body is between single quotes, so write an apostrophe in any value as `\\u0027`: a plain one "
+              "ends the quote, and the rest of the text becomes shell words.")
+# Values the agent gives out itself. Any other key can hold ordinary text.
+ID_KEYS = {"email_id", "message_id", "message_ids"}
+FREE_TEXT = {
+    "email-ask": "keyword",
+    "email-draft": "Email body here",
+    "email-label": "LABEL_NAME_HERE",
+    "email-triage": "Is there a specific action requested or deadline mentioned?",
+}
+
+
+def _blocks_with_free_text(text: str) -> list[str]:
+    bodies = [(b, re.search(r"-d '([^']*)'", b)) for b in _bash_blocks(text) if "curl" in b]
+    return [b for b, m in bodies if m and set(json.loads(m[1])) - ID_KEYS]
+
+
+@pytest.mark.parametrize("skill_path", EMAIL_SKILLS, ids=_ids)
+def test_a_skill_that_quotes_free_text_says_how_to_write_an_apostrophe(skill_path):
+    text = skill_path.read_text()
+    blocks = _blocks_with_free_text(text)
+    assert bool(blocks) == (skill_path.parent.name in FREE_TEXT)
+    if blocks:
+        after_the_first = text[text.index(blocks[0]) + len(blocks[0]):].split("```bash")[0]
+        assert APOSTROPHE in " ".join(after_the_first.split()), "the rule is not beside the first such command"
+
+
+@pytest.mark.parametrize("skill", FREE_TEXT)
+def test_the_escaped_apostrophe_arrives_and_a_plain_one_does_not(email_agent, skill):
+    block = next(b for b in _bash_blocks((SKILLS_DIR / skill / "SKILL.md").read_text()) if FREE_TEXT[skill] in b)
+    for written, arrives in (("Rock\\u0027n\\u0027roll", "Rock'n'roll"), ("Rock'n'roll", "Rocknroll")):
+        _run(block.replace(FREE_TEXT[skill], written), email_agent.url)
+        assert arrives in email_agent.requests.pop()[2].values()
