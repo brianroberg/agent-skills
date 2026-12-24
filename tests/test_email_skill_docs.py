@@ -344,7 +344,8 @@ def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses(
 # ── 6. Each documented write, run as written, says when it failed and when nobody knows (#55) ──
 
 
-WRITE_SKILLS = [SKILLS_DIR / name / "SKILL.md" for name in ("email-archive", "email-draft", "email-label", "email-mark-read")]
+WRITE_SKILLS = [SKILLS_DIR / name / "SKILL.md" for name in ("email-archive", "email-draft", "email-label", "email-mark-read",
+                                                           "email-triage")]
 
 
 def _method(block: str) -> str:
@@ -380,12 +381,25 @@ WRITE_CALLS = {
     ("email-draft", "DELETE", "/drafts/DRAFT_ID_HERE"),
     ("email-label", "POST", "/apply-label"),
     ("email-mark-read", "POST", "/mark-read"),
+    ("email-triage", "POST", "/bulk-actions"),
+    ("email-triage", "POST", "/mark-read"),
+    ("email-triage", "POST", "/archive"),
+    ("email-triage", "POST", "/apply-label"),
 }
-DONE = {"success": True, "message": "synthetic payload", "error": None}
+# One body for every route: `message` is the single writes' field, the counts and results are /bulk-actions'.
+DONE = {"success": True, "message": "synthetic payload", "error": None, "success_count": 1, "error_count": 0,
+        "results": [{"email_id": "synthetic payload", "success": True, "error": None}]}
 
 
 def test_every_known_write_and_draft_call_is_found():
     assert {(name, _method(b), _route(b)) for name, b in _OTHER_BLOCKS} == WRITE_CALLS
+
+
+@pytest.mark.parametrize("skill_path", [p for p in EMAIL_SKILLS if p.parent.name != "email-read-thread"], ids=_ids)
+def test_a_skill_with_an_email_write_is_in_the_write_list(skill_path):
+    """A new write skill joins these tests. (email-read-thread's one route has its own test file.)"""
+    if skill_path not in WRITE_SKILLS:
+        assert not _other_curl_blocks(skill_path.read_text())
 
 
 @pytest.mark.parametrize("block", WRITE_BLOCKS)
@@ -511,3 +525,33 @@ def test_email_draft_says_how_to_look_at_a_draft_and_that_the_list_is_short():
     assert re.search(r"at most 10 drafts[^.]*not proof", text), "does not say that the list can leave a draft out"
     assert re.search(r"`WARNING`[^.]*tell the user", text), "does not say to relay a warning"
     assert re.search(r"`draft_id`[^.]*from the answer", text), "does not say an update can change the draft's id"
+
+
+BULK = {"success": True, "success_count": 1, "error_count": 1, "error": None, "results": [
+    {"email_id": "id-done", "success": True, "error": None},
+    {"email_id": "id-refused", "success": False, "error": "archive: " + ERROR},
+]}
+
+
+@pytest.mark.parametrize("body", [
+    BULK,
+    {**BULK, "error_count": 0},
+    {**BULK, "results": [{"email_id": "id-refused", "success": False, "error": "archive: " + ERROR}]},
+], ids=["one-of-two", "miscounted", "all"])
+def test_bulk_actions_names_each_email_that_failed(email_agent, body):
+    """email_server.py bulk_actions answers 200 with a top-level success true even when every email failed."""
+    [block] = [p.values[0] for p in WRITE_BLOCKS if "/bulk-actions" in p.id]
+    email_agent.body = body
+    out = _run(block, email_agent.url)
+    assert "BULK-ACTIONS INCOMPLETE (HTTP 200)" in out, f"a partly failed batch printed only {out!r}"
+    assert f"FAILED id-refused: archive: {ERROR}" in out and "FAILED id-done" not in out
+    assert ("done id-done" in out) == (len(body["results"]) == 2)
+
+
+def test_triage_reports_only_what_the_commands_confirmed():
+    text = (SKILLS_DIR / "email-triage" / "SKILL.md").read_text()
+    step = " ".join(_section(text, "Step 7: Report Results").split())
+    assert re.search(r"Count an email as done only when[^.]*printed", step), "Step 7 may count a write that failed"
+    for marker in ("`FAILED`", "`INCOMPLETE`", "`UNKNOWN`"):
+        assert marker in step, f"Step 7 does not say what to do with {marker}"
+    assert "unchanged here" not in text, "still says the write commands are unchecked"

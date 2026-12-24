@@ -170,10 +170,13 @@ Use AskUserQuestion to confirm:
 
 ### Step 6: Execute Actions
 
+Each command checks the answer and prints the JSON, or a line with `FAILED`, `UNKNOWN` or
+(for `/bulk-actions`) `INCOMPLETE`; see *Reading a response* for what each one means.
+
 **If `/bulk-actions` is available** (preferred):
 
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/bulk-actions" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 300 -X POST "$EMAIL_AGENT_URL/bulk-actions" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
     -d '{
       "actions": [
@@ -181,43 +184,95 @@ printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | c
         {"email_id": "id2", "operations": ["mark_read"]},
         {"email_id": "id3", "operations": ["mark_read", "archive"]}
       ]
-    }' \
-    | jq .
+    }')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ]; then
+    echo "BULK-ACTIONS UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the actions may or may not have been applied; look at the messages before repeating the call"
+elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
+    echo "BULK-ACTIONS FAILED (HTTP $code) - no email was reported as changed; unless the status is 4xx, look at the messages before repeating the call"
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+elif [ "$(printf '%s' "$body" | jq -r '([.results[] | select(.success != true)] | length) + .error_count')" != "0" ]; then
+    echo "BULK-ACTIONS INCOMPLETE (HTTP 200) - some or all of the emails failed"
+    printf '%s' "$body" | jq -r '.results[] | if .success then "done \(.email_id)" else "FAILED \(.email_id): \(.error)" end'
+else
+    printf '%s' "$body" | jq .
+fi
 ```
+
+Run it with `timeout: 330000` on the Bash call: a large batch can outlast the tool's default
+of 120 s, and a command stopped by the tool prints none of the lines below.
+
+`/bulk-actions` answers 200 with a top-level `success: true` even when every email failed.
+`INCOMPLETE` means at least one did: each `FAILED` line under it names an email and the
+operations that failed on it, and an operation of that email not named there went through.
 
 **Fallback** - use individual endpoints:
 
 For mark read:
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/mark-read" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 110 -X POST "$EMAIL_AGENT_URL/mark-read" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"email_id": "EMAIL_ID"}' \
-    | jq .
+    -d '{"email_id": "EMAIL_ID"}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ]; then
+    echo "MARK-READ UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been marked read; look at the message before repeating the call"
+elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
+    echo "MARK-READ FAILED (HTTP $code) - the email was not reported as marked read; unless the status is 4xx, look at the message before repeating the call"
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq .
+fi
 ```
 
 For archive:
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/archive" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 110 -X POST "$EMAIL_AGENT_URL/archive" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"email_id": "EMAIL_ID"}' \
-    | jq .
+    -d '{"email_id": "EMAIL_ID"}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ]; then
+    echo "ARCHIVE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been archived; look at the message before repeating the call"
+elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
+    echo "ARCHIVE FAILED (HTTP $code) - the email was not reported as archived; unless the status is 4xx, look at the message before repeating the call"
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq .
+fi
 ```
 
 For label:
 ```bash
-printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -s -X POST "$EMAIL_AGENT_URL/apply-label" \
+resp=$(printf '%s' "${EMAIL_AGENT_TOKEN:+Authorization: Bearer $EMAIL_AGENT_TOKEN}" | curl -H @- -sS --max-time 110 -X POST "$EMAIL_AGENT_URL/apply-label" -w '\n%{http_code}' \
     -H "Content-Type: application/json" \
-    -d '{"email_id": "EMAIL_ID", "label_name": "IMPORTANT"}' \
-    | jq .
+    -d '{"email_id": "EMAIL_ID", "label_name": "IMPORTANT"}')
+rc=$?
+code="${resp##*$'\n'}"
+body="${resp%$'\n'*}"
+if [ "$rc" -ne 0 ]; then
+    echo "APPLY-LABEL UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been labelled; look at the message before repeating the call"
+elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
+    echo "APPLY-LABEL FAILED (HTTP $code) - the email was not reported as labelled; unless the status is 4xx, look at the message before repeating the call"
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+else
+    printf '%s' "$body" | jq .
+fi
 ```
 
 ### Step 7: Report Results
 
-Summarize what was done:
+Summarize what was done. Count an email as done only when a Step 6 command printed it as done
+(`success: true`, or a `done` line under `INCOMPLETE`):
 - X emails marked as read
 - Y emails archived
 - Z emails labeled IMPORTANT
-- Any errors encountered
+- Each `FAILED` email, with its error
+- Each email whose outcome is `UNKNOWN`, and what a look at the message showed
 
 ## Edge Cases
 
@@ -244,11 +299,21 @@ straight into `jq`:
 
 Hence the shape used above: capture the response with `-w '\n%{http_code}'`, split the
 status off, and check the status **and** `.success`. Do not bolt `-w` onto a piped
-`curl ... | jq` — `jq` reads the status line as a second document and dies. The write
-snippets in Step 6 are outside #11's scope and unchanged here. Note their contract differs
-again: `/mark-read`, `/archive` and `/apply-label` raise real HTTP errors (`400`, `500`),
-while `/bulk-actions` always returns 200 — read its top-level `success`, `success_count`,
-`error_count` and each result's own `success`/`error`, not the status.
+`curl ... | jq` — `jq` reads the status line as a second document and dies.
+
+The write commands in Step 6 check the same two things. `/mark-read`, `/archive` and
+`/apply-label` signal failure with a real HTTP error (`400`, `500`) and the reason in
+`detail`; `/bulk-actions` answers 200 and carries it in `error_count` and each result.
+
+- **`FAILED`**: report the change as not done, and quote the error printed with it.
+- **`UNKNOWN`**: no answer came back, and the change may have gone through. Say so. An error
+  that names a lost connection or a timeout (`ReadTimeout`, say) on a `FAILED` line or under
+  it means the same: the email agent itself got no answer from the Gmail proxy.
+
+To look at a message, run the `/search` that finds it without a `folder`, and read its
+`labels`: an archived message has no `INBOX`, one marked read has no `UNREAD`, and
+`IMPORTANT` shows by name. A custom label shows as an id, so search with `label:NAME` in the
+`query` instead.
 
 ## Security Notes
 
