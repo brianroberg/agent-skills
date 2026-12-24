@@ -15,13 +15,27 @@ Query giving history and record manual gifts (e.g., IRA distributions, stock tra
 
 **Campaigns:** "how is the [appeal] campaign doing?," "set up a campaign for the spring appeal," "which gifts came in under [campaign]?"
 
+## Sending the key
+
+The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `curl` on
+standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+```
+
+Start each request below that you send with `curl` this way, and change the rest. When the
+variable is unset or empty, no key is sent and the app refuses the call. Standard input
+carries the header, so give a JSON body as `-d '...'` or `-d @FILE`, not `-d @-`. Do not add
+`-v`, `--trace` or `set -x`: each one prints the key.
+
 ## Querying Gifts
 
 ### List Gifts
 
 ```
 GET https://donor-management.fly.dev/api/v1/gifts
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns the newest 100 by default. Page with `skip` and `limit` (at most 500), one request at a
@@ -29,14 +43,14 @@ time; for a total, use *Giving Totals*. Filter by contact:
 
 ```
 GET https://donor-management.fly.dev/api/v1/gifts?contact_id={id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 ### Gift Detail
 
 ```
 GET https://donor-management.fly.dev/api/v1/gifts/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns full gift record including splits (campaign/promise allocation).
@@ -47,7 +61,7 @@ The most efficient way to get giving stats — computed server-side:
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts/{id}/summary
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns:
@@ -63,7 +77,7 @@ Totals by period, or by donor, without adding up gifts by hand:
 
 ```
 GET https://donor-management.fly.dev/api/v1/giving/totals?group_by=month&from_date=2026-01-01&to_date=2026-12-31
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 `group_by` is required: `month`, `year` or `contact`. Both dates are inclusive and optional.
@@ -86,7 +100,7 @@ this year" instead of reading contacts one by one:
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts/summaries?last_gift_before=2025-12-31&exclude_deceased=true&sort=lifetime_total&order=desc&limit=500
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Filters combine with AND, and each date includes the day named:
@@ -140,7 +154,7 @@ The raw reads, if you need a field the report leaves out:
 ```
 GET /api/v1/pledges?contact_id={id}&active_only=false
 GET /api/v1/pledges/frequencies
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 `GET /api/v1/pledges` defaults to `active_only=true`. Each row carries `amount` (a string),
@@ -180,7 +194,7 @@ Reads:
 GET https://donor-management.fly.dev/api/v1/campaigns?is_active=true
 GET https://donor-management.fly.dev/api/v1/campaigns/{id}
 GET https://donor-management.fly.dev/api/v1/campaigns/{id}/summary
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 The list comes newest first; `is_active` is optional, and `skip`/`limit` page it (default
@@ -211,7 +225,7 @@ POST. A gift already recorded, synced ones included, is linked with its own rout
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/gifts/{id}/campaign
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "campaign_id": 900010 }
 ```
 
@@ -242,7 +256,7 @@ GET /api/v1/gifts?campaign_id=900010
 GET /api/v1/pledges?campaign_id=900010
 GET /api/v1/history?campaign_id=900010
 GET /api/v1/tasks?campaign_id=900010
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 A campaign can also hold **targets**, the contacts it means to ask:
@@ -251,7 +265,7 @@ A campaign can also hold **targets**, the contacts it means to ask:
 GET    https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
 POST   https://donor-management.fly.dev/api/v1/campaigns/{id}/targets
 DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}/targets/{contact_id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body (POST): { "contact_ids": [42, 43] }
 ```
 
@@ -276,7 +290,7 @@ hand it to him rather than retrying another way.
 
 ```
 POST https://donor-management.fly.dev/api/v1/campaigns
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "name": "Spring Appeal (example)",
   "description": "Placeholder campaign for the skill text",
@@ -309,7 +323,7 @@ missing date is open on that side, so an umbrella with no dates overlaps every o
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/campaigns/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "is_active": false }
 ```
 
@@ -320,7 +334,7 @@ contact, gift, history entry, task, group, pledge or campaign. An omitted key is
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Deletes the campaign and its target list (204). While a gift split, pledge, pledge period,
@@ -341,14 +355,14 @@ For gifts that don't come through DonorHub sync (IRA distributions, stock transf
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts?search=<name>
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 ### Step 2: Create the Gift
 
 ```
 POST https://donor-management.fly.dev/api/v1/gifts
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "contact_id": 42,
   "gift_date": "2026-03-01",
@@ -378,7 +392,7 @@ Body: {
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/gifts/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "memo": "...", "payment_method": "..." }
 ```
 
@@ -393,7 +407,7 @@ dropped with a 200, so read the gift back and compare.
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/gifts/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Only for manual gifts entered in error. Never delete synced gifts (those with `external_gift_code` set): the API refuses with a 409, its `?force=true` override is for human keys, and the sync brings a deleted gift back only if it is dated within about its last 30 days.
@@ -419,7 +433,7 @@ YTD: $700.00 · Lifetime: $12,500.00
 
 ## API Reference
 
-Endpoint and credentials in `/workspace/TOOLS.md`.
+Notes on the endpoint are in `/workspace/TOOLS.md`; for the key, see *Sending the key* above.
 Auth: `X-API-Key` header (agent_readwrite key required for writes).
 Base URL: `https://donor-management.fly.dev`
 

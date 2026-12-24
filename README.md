@@ -62,7 +62,7 @@ This plugin follows a multi-agent architecture where Claude Code acts as an orch
 - [Claude Code](https://github.com/anthropics/claude-code) CLI installed
 - Email agent server running (for email skills)
 - Calendar agent server running (for calendar skills)
-- Donor Management API accessible (for donor skills) — endpoint and key configured in `/workspace/TOOLS.md`
+- Donor Management API accessible (for donor skills), with its key in `DONOR_API_KEY`
 
 ## Installation
 
@@ -102,8 +102,13 @@ Set these environment variables to point to your agent servers:
 | `CALENDAR_AGENT_URL` | Calendar agent server endpoint | `http://localhost:8082` |
 | `EMAIL_AGENT_TOKEN` | Bearer token for the email agent (optional) | (unset) |
 | `CALENDAR_AGENT_TOKEN` | Bearer token for the calendar agent (optional) | (unset) |
+| `DONOR_API_KEY` | API key for the donor app (for donor skills) | (unset) |
 
-Donor Management skills read their API endpoint and key from `/workspace/TOOLS.md`. Auth uses `X-API-Key` header with agent-level keys (`agent_read` or `agent_readwrite`). Base URL: `https://donor-management.fly.dev`.
+Donor Management skills call `https://donor-management.fly.dev` and send the key in an `X-API-Key` header, with an agent-level key (`agent_read` or `agent_readwrite`). Like the tokens below, it goes to `curl` on standard input:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- ...
+```
 
 ### Authentication
 

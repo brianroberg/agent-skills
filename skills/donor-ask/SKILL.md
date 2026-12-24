@@ -15,13 +15,27 @@ Read-only skill for looking up donors, contacts, and their history in the donor 
 
 **Activity-focused:** "when did we last talk to [name]?," "interaction history for [name]."
 
+## Sending the key
+
+The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `curl` on
+standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+```
+
+Start each request below that you send with `curl` this way, and change the rest. When the
+variable is unset or empty, no key is sent and the app refuses the call. Standard input
+carries the header, so give a JSON body as `-d '...'` or `-d @FILE`, not `-d @-`. Do not add
+`-v`, `--trace` or `set -x`: each one prints the key.
+
 ## Lookup Workflow
 
 ### Step 1: Search for the Contact
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts?search=<query>
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Searches across first_name, last_name, org_name, and file_as fields. Returns matching contacts with basic info.
@@ -36,7 +50,7 @@ If multiple matches, present them and ask which one:
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns full contact record: name, addresses, phone numbers, email addresses, organization, and metadata.
@@ -45,7 +59,7 @@ Returns full contact record: name, addresses, phone numbers, email addresses, or
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts/{id}/summary
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Computed giving stats and activity overview:
@@ -63,25 +77,25 @@ Depending on what the user asked, pull additional data:
 **Giving history:**
 ```
 GET https://donor-management.fly.dev/api/v1/gifts?contact_id={id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 **Interaction history:**
 ```
 GET https://donor-management.fly.dev/api/v1/history?contact_id={id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 **Active pledges:**
 ```
 GET https://donor-management.fly.dev/api/v1/pledges?contact_id={id}&active_only=true
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 **Pending tasks:**
 ```
 GET https://donor-management.fly.dev/api/v1/tasks?contact_id={id}&status=pending
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 ## Presenting a "Tell Me About" Response
@@ -108,7 +122,7 @@ Keep it concise. Offer to drill deeper: "Want to see the full giving history or 
 
 ## API Reference
 
-Endpoint and credentials in `/workspace/TOOLS.md`.
+Notes on the endpoint are in `/workspace/TOOLS.md`; for the key, see *Sending the key* above.
 Auth: `X-API-Key` header (agent_read or agent_readwrite key).
 Base URL: `https://donor-management.fly.dev`
 

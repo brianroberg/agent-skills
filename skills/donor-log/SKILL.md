@@ -13,6 +13,20 @@ Log calls, visits, letters, and other interactions with donors and contacts.
 
 **Implicit:** When the user describes having completed an interaction — "I just called John about his pledge," "Had coffee with the Smiths today" — offer to log it.
 
+## Sending the key
+
+The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `curl` on
+standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+```
+
+Start each request below that you send with `curl` this way, and change the rest. When the
+variable is unset or empty, no key is sent and the app refuses the call. Standard input
+carries the header, so give a JSON body as `-d '...'` or `-d @FILE`, not `-d @-`. Do not add
+`-v`, `--trace` or `set -x`: each one prints the key.
+
 ## Logging Workflow
 
 ### Step 1: Identify the Contact
@@ -21,7 +35,7 @@ Search for the contact to get their ID:
 
 ```
 GET https://donor-management.fly.dev/api/v1/contacts?search=<name>
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 If multiple matches, ask which one. If no match, ask for clarification.
@@ -32,7 +46,7 @@ Look up available types:
 
 ```
 GET https://donor-management.fly.dev/api/v1/history/types
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Common types: Call, Letter, Email, Visit, Newsletter, Thank. Each type has flags like `affects_last_call`, `affects_last_letter`, `affects_last_visit` that automatically update the contact's "last contacted" dates.
@@ -50,7 +64,7 @@ Look up available results:
 
 ```
 GET https://donor-management.fly.dev/api/v1/history/results
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Common results: Done, Attempted, Received, Left Message. Default to "Done" unless the user indicates otherwise ("tried to call but no answer" → Attempted or Left Message).
@@ -69,7 +83,7 @@ Skip clarification when the user has already provided all details: "I just calle
 
 ```
 POST https://donor-management.fly.dev/api/v1/history
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "history_date": "2026-03-02T10:00:00",
   "history_type_id": 1,
@@ -113,7 +127,7 @@ Confirm simply:
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/history/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "notes": "John is renewing at $250/month" }
 ```
 
@@ -132,7 +146,7 @@ An unknown key is dropped with a 200, so read the entry back and compare.
 
 ## API Reference
 
-Endpoint and credentials in `/workspace/TOOLS.md`.
+Notes on the endpoint are in `/workspace/TOOLS.md`; for the key, see *Sending the key* above.
 Auth: `X-API-Key` header (agent_readwrite key required for writes).
 Base URL: `https://donor-management.fly.dev`
 
