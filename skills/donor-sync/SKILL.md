@@ -39,8 +39,9 @@ Header: X-API-Key: [from TOOLS.md]
 Runs the donation import from DonorHub inside the request and returns when it finishes —
 there is no background job, so don't give `curl` a short `--max-time`. A success returns
 `"status": "success"` with the run's counts: `imported`, `created` (new contacts),
-`skipped_duplicates`, `skipped_errors`, `skipped_resolved` and `skipped_malformed`. A 400
-means DonorHub is not connected or no profile code is configured. A 500
+`skipped_duplicates`, `skipped_errors`, `skipped_resolved`, `skipped_malformed` and
+`held_for_review` (donations not imported because each looks like a gift entered by hand; see
+*Pending Sync Items*). A 400 means DonorHub is not connected or no profile code is configured. A 500
 (`sync failed; see server log`) means the run failed: *Check Sync Status* shows it as
 `failed`, but the reason is only in the server log.
 
@@ -95,25 +96,128 @@ GET https://donor-management.fly.dev/api/v1/sync/pending
 Header: X-API-Key: [from TOOLS.md]
 ```
 
-Items that need manual review. The sync writes three types: `error_skipped_donation` (a
-donation row that failed to import), `unmatched_donor` (an address row whose donor has no
-local DonorHub donor link) and `address_conflict` (one differing address field). Each
-item's `data` is shaped by its type.
+Items that need manual review, in an `items` list; each has `id`, `type`, `data` and
+`created_at`. The sync writes five types, and `data` is shaped by the type:
+
+- `error_skipped_donation`: a donation row that failed to import. `reason` says why; `row` is
+  the row as DonorHub sent it.
+- `unmatched_donor`: an address row whose donor has no local DonorHub donor link. It carries
+  `people_id` (DonorHub's id for the donor), `reason` and `row`.
+- `address_conflict`: one differing address field. It carries `contact_id`, `field_name`,
+  `local_value` and `remote_value` (DonorHub's).
+- `sync_created_contact`: a contact the sync created because a donation came from a donor with no
+  local link. `contact_id` is the new contact, which holds the donation; `acct_name` and
+  `people_id` are DonorHub's name and id for the donor. `suggested_matches` lists up to five
+  other contacts with the same name (`contact_id`, `file_as`, `reason`). An empty list means no
+  identical name, not that the person is new.
+- `suspected_duplicate_gift`: a donation the sync held back, **not imported**, because the same
+  contact has one hand-entered gift of the same amount dated within 14 days of it. `donation_id`
+  and `donation_date` are the donation's; `gift_id` and `gift_date` are the hand-entered gift's;
+  `amount` and `contact_id` are common to both.
+
+An item whose stored data cannot be read has `data: null`, the reason in `data_error` and the
+stored text in `data_raw`.
 
 ### Resolve Pending Item
 
 ```
-POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve?resolution_notes=<optional text>
+POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve
 Header: X-API-Key: [from TOOLS.md]
+Body: { "action": "same_gift", "notes": "Same check, entered by hand first" }
 ```
 
-Marks a pending sync item as resolved. For an `error_skipped_donation` this is not just
+Resolves the item by one of the actions its type offers; `notes` is optional. **Which action to
+send is Brian's decision, not yours.** Show him the item and what each action would do, and send
+the one he picks for that item. The API has no route that puts a resolved item back in the queue.
+
+| Type | Actions |
+|---|---|
+| `sync_created_contact` | `new_supporter`, `merge_into`, `acknowledge` |
+| `suspected_duplicate_gift` | `same_gift`, `separate_gift` |
+| `address_conflict` | `keep_local`, `acknowledge` |
+| `error_skipped_donation` | `acknowledge` |
+| `unmatched_donor` | `acknowledge` |
+
+**Contact the sync created.** `new_supporter` records that the contact is a new person;
+`acknowledge` clears the item without saying so. Neither changes the contact. `merge_into` is for
+a person who was already a contact: see *Merge a contact the sync created* below before sending it.
+
+**Suspected duplicate gift.** `same_gift` writes the donation's id on the hand-entered gift, which
+keeps its date and amount and counts as a synced gift from then on. `separate_gift` imports the
+donation as a second gift and opens any thank-you task a new gift would. A wrong answer changes the
+donor's giving: `same_gift` sent for two real gifts loses one, and `separate_gift` sent for one gift
+counts it twice.
+
+**Address conflict.** `keep_local` keeps our value, and that same DonorHub value is not queued again
+for that field; a different one is. `acknowledge` only records that someone has looked: a difference
+still live when DonorHub next sends the row is queued again. If Brian wants DonorHub's value,
+correct the address first (`donor-contact-manage`), then send `acknowledge`.
+
+**Failed donation.** For an `error_skipped_donation`, `acknowledge` is not just
 bookkeeping: the donation sync stops treating that row as an error, which releases the
 donation watermark, and the row still won't import. Resolve one only once the donation is
 accounted for (fixed in DonorHub and re-synced, entered by hand, or confirmed not to
-exist); resolving it just to clear the queue silently accepts a missing gift. For
-`unmatched_donor` and `address_conflict`, resolving only records that someone has looked;
-a difference still live when DonorHub next sends the row is queued again.
+exist); resolving it just to clear the queue silently accepts a missing gift.
+
+**Unmatched donor.** `acknowledge` only records that someone has looked; if DonorHub sends the row
+again and the donor still has no link, it is queued again.
+
+**Name the action each time.** A call with no body, or none of its keys is `action`, acknowledges
+the item. Unknown keys are ignored, so a misspelt `action` key acknowledges it too. A
+`suspected_duplicate_gift` cannot be acknowledged, so either call is a 422 there. Check that the
+response's `resolution` is the action you sent (`acknowledged` for `acknowledge`).
+
+**Refusals**, each changing nothing and saying why: 422 when the type does not offer the action or
+the item's data cannot be used, 404 when there is no such item, and 409 when it is already resolved,
+the donation is already recorded, or the gift or contact it names is gone or has changed since it
+was queued. Tell Brian about a 409 rather than trying another action. If the answer never arrived,
+read the pending list before sending again: a resolved item is no longer in it.
+
+#### Merge a contact the sync created (`merge_into`)
+
+This deletes the contact the sync created (`contact_id` in the item's `data`) and moves what it holds
+to the contact you name. **It cannot be undone, and nothing checks that the two are the same
+person.** So:
+
+1. Send it only when Brian has confirmed the exact pair: show him both names and ids and which one
+   goes, and tell him that the merge cannot be undone. `suggested_matches` compares names only, so a
+   match there is a question for him, not an answer.
+2. Check that the id still names the contact the sync created: its GET should show an
+   `external_donors` row whose `donor_code` is the item's `people_id`. If not, stop and tell Brian,
+   because a deleted contact's id can be given to a new one.
+3. Look for one gift recorded on both contacts, because the merge would count it twice. The sync
+   compares a donation only with gifts on its own contact, so it does not hold one that Brian entered
+   by hand on the other, and the total checked in step 6 would not show it. Read
+   `GET /api/v1/gifts?contact_id={id}&limit=500` for each contact and pair the gifts of the
+   same amount dated within 14 days of each other. Then read both gifts of a pair
+   (`GET /api/v1/gifts/{id}`) and show Brian each pair where at least one has a null
+   `external_gift_code`; two codes are two separate donations. If he says a pair is one gift, agree
+   with him what happens to the hand-entered one, the one with no code. *Deleting Gifts* in
+   `donor-gifts` covers a delete, which takes its campaign or pledge split too. If he wants a delete,
+   save the hand-entered gift's GET under `local/donor-backups/`. If it has a campaign split, ask him
+   whether to carry the campaign to the synced gift. The delete itself waits for step 6.
+4. Follow steps 2 to 5 of *Merge a Duplicate Contact* in `donor-contact-manage` (save the records,
+   read the preview, compare the fields, ask Brian, set the values he chose). The sync's contact is
+   the duplicate.
+5. Send this in place of its step 6. `merge_into` is the contact to keep:
+   ```
+   POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve
+   Header: X-API-Key: [from TOOLS.md]
+   Body: { "action": "merge_into", "merge_into": 42 }
+   ```
+6. Check the result as its step 7 says. The response carries `merged_into`, `deleted_id` and the
+   preview's counts, and the item is resolved in the same step. Then do what he agreed to in step 3.
+   Before a delete, check that the synced gift's GET shows the kept contact's `contact_id`; if it does
+   not, stop and tell Brian. Carry the campaign over if he said so
+   (`PATCH /api/v1/gifts/{id}/campaign` on the synced gift), then delete the hand-entered gift. Check that
+   its GET now answers 404 and that the lifetime gift count is one lower than the total just checked, for
+   each gift deleted.
+
+It is a 422 without `merge_into` or when that is the sync's own contact, a 404 when the contact to keep does
+not exist, and a 409 when both hold an open-ended pledge or the sync's contact is gone or has changed.
+After a 409, do not send the plain merge route instead: tell Brian. If he wants to keep the sync's contact and
+delete the other, this is the wrong action, because it keeps the one you name: use the plain merge,
+then resolve this item with the action he picks.
 
 ## Pledge Management
 
@@ -323,7 +427,7 @@ POST /api/v1/sync/trigger              — trigger DonorHub sync
 POST /api/v1/sync/trigger-addresses    — pull contact addresses from DonorHub
 GET  /api/v1/sync/status               — connection state + sync log
 GET  /api/v1/sync/pending              — items needing manual review
-POST /api/v1/sync/pending/{id}/resolve — resolve a pending item
+POST /api/v1/sync/pending/{id}/resolve — resolve a pending item (body: action, notes, merge_into)
 ```
 
 **Pledges:**

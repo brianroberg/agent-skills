@@ -184,9 +184,10 @@ Header: X-API-Key: [from TOOLS.md]
 ```
 
 The list comes newest first; `is_active` is optional, and `skip`/`limit` page it (default
-100, max 500). A list row carries `id`, `name`, `is_active`, `begin_date`, `end_date` and
-`goal`; the detail adds `description`, `created_at` and `updated_at`. `goal` and the
-summary's amounts are strings, as pledge amounts are.
+100, max 500). A list row carries `id`, `name`, `is_active`, `begin_date`, `end_date`,
+`monthly_goal`, `special_gift_goal` and `is_umbrella`; the detail adds `description`,
+`created_at` and `updated_at`. The goals and the summary's amounts are strings, as pledge
+amounts are. List and detail also carry `goal`, which repeats `monthly_goal` (see *Writes* below).
 
 The summary is computed server-side, like the contact summary above. It returns
 `campaign_id`, `as_of` (today's date in Eastern time when it answered; the summary takes
@@ -281,15 +282,30 @@ Body: {
   "description": "Placeholder campaign for the skill text",
   "begin_date": "2026-03-01",
   "end_date": "2026-05-31",
-  "goal": 25000.00
+  "monthly_goal": 600.00,
+  "special_gift_goal": 5000.00,
+  "is_umbrella": false
 }
 ```
 
-`name` is required (1–100 characters); `description`, `begin_date`, `end_date` and `goal`
-are optional and `is_active` defaults to true. `goal`, when sent, is a positive amount (`0` is
-a 422), checked to two decimal places when sent as a string; to remove a goal on PATCH send
-`null`, not `0`. Returns 201 with the full campaign. Both writes run the begin/end
-ordering check and answer 422 when it fails.
+`name` is required (1–100 characters); the other keys are optional, `is_active` defaults to true
+and `is_umbrella` to false. Returns 201 with the full campaign. Both writes run the begin/end
+ordering check and answer 422 when it fails. An unknown key is dropped without an error, so
+read the campaign back and compare.
+
+**Goals.** `monthly_goal` is new monthly support, as a monthly equivalent; `special_gift_goal` is
+special gifts, as a total. If Brian gives one figure and it is not clear which he means, ask. Each
+is a positive amount (`0` is a 422) with at most two decimal places; to remove one on PATCH send
+`null`, not `0`. `goal` is the deprecated name of `monthly_goal`: it still works for now, so a total
+sent as `goal` is saved as a monthly figure. The API keeps it for one release, so do not send it. A
+body with both is a 422 unless they agree.
+
+**Umbrella.** `is_umbrella: true` marks a campaign that covers a year of new support. On the web
+campaign page its totals take in the new pledges and raises that began in its dates, whichever
+campaign carries them or none, but only the special gifts tagged to it; `/summary` counts only rows that carry the campaign, an umbrella included, so
+do not report an umbrella's summary as the year's total. Either write is a 409 when two umbrella
+campaigns would share a day; it names the other one and saves nothing. An inactive one counts, and a
+missing date is open on that side, so an umbrella with no dates overlaps every other.
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/campaigns/{id}
@@ -299,7 +315,8 @@ Body: { "is_active": false }
 
 PATCH is the update verb (sr-assistant#19). `PUT` is a deprecated alias of the same handler for a
 contact, gift, history entry, task, group, pledge or campaign. An omitted key is untouched, and an explicit null for `description`, `begin_date`,
-`end_date` or `goal` clears it. A null `name` or `is_active` is a 422.
+`end_date`, `monthly_goal` or `special_gift_goal` clears it. A null `name`, `is_active` or
+`is_umbrella` is a 422.
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/campaigns/{id}

@@ -406,6 +406,9 @@ def test_search_skill_says_openapi_needs_the_token():
 
 HEALTH_TEMPLATE_NOTE = ("A real read starts with the token idiom, as the commands above do; "
                         "`/health` is the one route that needs none.")
+# briefing-morning also reads the donor app, whose command sends a key and not a token.
+BRIEFING_HEALTH_NOTE = ("A real read of either agent starts with the token idiom, as the calendar and email commands "
+                        "above do; `/health` is the one route that needs none.")
 
 
 @pytest.mark.parametrize("skill_path", [p for p in SKILL_PATHS if p.parent.name != "agent-status"],
@@ -414,16 +417,17 @@ def test_a_health_example_says_a_real_read_sends_the_token(skill_path):
     """A headerless `/health` block shown as the template for a read ("copy one and change the
     URL") must say that a real read starts with the idiom, or an adapted copy drops the header."""
     text = skill_path.read_text()
+    note = BRIEFING_HEALTH_NOTE if skill_path.parent.name == "briefing-morning" else HEALTH_TEMPLATE_NOTE
     fences = list(_FENCE.finditer(text))
     missing = []
     for k, fence in enumerate(fences):
         if not any(_is_health(p) for _, p, _ in service_calls(fence.group(0))):
             continue
         after = text[fence.end() : fences[k + 1].start() if k + 1 < len(fences) else len(text)]
-        if HEALTH_TEMPLATE_NOTE not in _flat(after):
+        if note not in _flat(after):
             missing.append(fence.group(0))
     assert not missing, (
-        f"{skill_path.parent.name}: a /health example is not followed by:\n{HEALTH_TEMPLATE_NOTE}\n\n" + "\n\n".join(missing)
+        f"{skill_path.parent.name}: a /health example is not followed by:\n{note}\n\n" + "\n\n".join(missing)
     )
 
 
@@ -489,13 +493,13 @@ def test_no_service_call_is_verbose_or_traced(skill_path):
         assert not traced, f"{skill_path.parent.name}: a block turns on xtrace, which prints the token:\n\n" + traced[0]
 
 
-_ARGV_AUTH = re.compile(r"(-H|--header)\s*[\"']?Authorization|--oauth2-bearer", re.IGNORECASE)
+_ARGV_AUTH = re.compile(r"(-H|--header)\s*[\"']?(Authorization|X-API-Key)|--oauth2-bearer", re.IGNORECASE)
 
 
 @pytest.mark.parametrize("skill_path", SKILL_PATHS, ids=lambda p: p.parent.name)
-def test_no_skill_puts_an_authorization_header_on_the_command_line(skill_path):
+def test_no_skill_puts_a_credential_header_on_the_command_line(skill_path):
     m = _ARGV_AUTH.search(skill_path.read_text())
-    assert not m, f"{skill_path.parent.name}: an Authorization header on a command line ({m.group(0)!r}) is visible in ps"
+    assert not m, f"{skill_path.parent.name}: a credential header on a command line ({m.group(0)!r}) is visible in ps"
 
 
 # ── the invariant patterns can fail: each catches a known violation, none flags the idiom ──
@@ -517,6 +521,7 @@ def test_no_skill_puts_an_authorization_header_on_the_command_line(skill_path):
         (_XTRACE, "set -exo pipefail"),
         (_XTRACE, "set -o xtrace"),
         (_ARGV_AUTH, 'curl -H "Authorization: Bearer $EMAIL_AGENT_TOKEN" "$EMAIL_AGENT_URL/x"'),
+        (_ARGV_AUTH, 'curl -s "https://donor.example/x" -H "X-API-Key: $DONOR_API_KEY"'),
         (_ARGV_AUTH, "curl --header 'authorization: Bearer x' \"$EMAIL_AGENT_URL/x\""),
         (_ARGV_AUTH, 'curl --oauth2-bearer "$EMAIL_AGENT_TOKEN" "$EMAIL_AGENT_URL/x"'),
     ],
