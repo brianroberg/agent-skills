@@ -442,8 +442,9 @@ def test_a_write_answered_200_with_success_false_is_a_failure(email_agent, block
 
 
 @pytest.mark.parametrize("status, body, shown", [(500, {"detail": ERROR}, ERROR), (400, {"detail": ERROR}, ERROR),
-                                                 (200, b"<html>synthetic page</html>", ""), (500, b"", "")],
-                         ids=["500", "400", "html", "empty-body"])
+                                                 (200, b"<html>synthetic page</html>", "synthetic page"),
+                                                 (502, b"<html>synthetic page</html>", "synthetic page"), (500, b"", "")],
+                         ids=["500", "400", "html", "502-html", "empty-body"])
 @pytest.mark.parametrize("block", WRITE_BLOCKS)
 def test_a_write_without_a_usable_answer_is_a_failure(email_agent, block, status, body, shown):
     email_agent.status, email_agent.body = status, body
@@ -452,6 +453,14 @@ def test_a_write_without_a_usable_answer_is_a_failure(email_agent, block, status
     assert re.search(r"unless the status is 4xx, \w[^\n]* before repeating the call", out), (
         f"does not say to look before repeating the call: {out!r}"
     )
+
+
+@pytest.mark.parametrize("block", WRITE_BLOCKS + DRAFT_READ_BLOCKS)
+def test_the_reason_is_printed_once_and_a_long_page_is_cut(email_agent, block):
+    email_agent.status, email_agent.body = 502, {"detail": ERROR}
+    assert _run(block, email_agent.url).splitlines()[1:] == [ERROR]
+    email_agent.body = b"<" + b"x" * 5000
+    assert _run(block, email_agent.url).partition("\n")[2] == "<" + "x" * 499
 
 
 @pytest.mark.parametrize("cause, curl_exit", [("dropped", 52), ("unreachable", 7)])
@@ -549,7 +558,7 @@ def test_a_draft_saved_with_warnings_prints_each_one(email_agent, block):
 @pytest.mark.parametrize("status, body, shown", [
     (200, {"success": False, "drafts": [], "error": ERROR}, ("HTTP 200", ERROR)),
     (500, {"detail": ERROR}, ("HTTP 500", ERROR)),
-    (200, b"<html>synthetic page</html>", ("HTTP 200",)),
+    (200, b"<html>synthetic page</html>", ("HTTP 200", "synthetic page")),
     (None, None, ("curl exit 7",)),
 ], ids=["success-false", "500", "html", "unreachable"])
 @pytest.mark.parametrize("block", DRAFT_READ_BLOCKS)

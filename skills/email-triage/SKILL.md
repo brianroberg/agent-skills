@@ -199,7 +199,7 @@ if [ "$rc" -ne 0 ]; then
     echo "BULK-ACTIONS UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the actions may or may not have been applied; look at the messages before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "BULK-ACTIONS FAILED (HTTP $code) - no email was reported as changed; unless the status is 4xx, look at the messages before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 elif [ "$(printf '%s' "$body" | jq -r '([.results[] | select(.success != true)] | length) + .error_count')" != "0" ]; then
     echo "BULK-ACTIONS INCOMPLETE (HTTP 200) - some or all of the emails failed"
     printf '%s' "$body" | jq -r '.results[] | if .success then "done \(.email_id)" else "FAILED \(.email_id): \(.error)" end'
@@ -229,7 +229,7 @@ if [ "$rc" -ne 0 ]; then
     echo "MARK-READ UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been marked read; look at the message before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "MARK-READ FAILED (HTTP $code) - the email was not reported as marked read; unless the status is 4xx, look at the message before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq .
 fi
@@ -247,7 +247,7 @@ if [ "$rc" -ne 0 ]; then
     echo "ARCHIVE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been archived; look at the message before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "ARCHIVE FAILED (HTTP $code) - the email was not reported as archived; unless the status is 4xx, look at the message before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq .
 fi
@@ -265,7 +265,7 @@ if [ "$rc" -ne 0 ]; then
     echo "APPLY-LABEL UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been labelled; look at the message before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "APPLY-LABEL FAILED (HTTP $code) - the email was not reported as labelled; unless the status is 4xx, look at the message before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq .
 fi

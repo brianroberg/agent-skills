@@ -59,7 +59,7 @@ if [ "$rc" -ne 0 ]; then
     echo "DRAFT CREATE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the draft may or may not have been saved; list the drafts before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "DRAFT CREATE FAILED (HTTP $code) - the draft was not reported as saved; unless the status is 4xx, list the drafts before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq -r '.warnings[]? | "WARNING: " + .'
     printf '%s' "$body" | jq .
@@ -89,7 +89,7 @@ code="${resp##*$'\n'}"
 body="${resp%$'\n'*}"
 if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "DRAFT LIST FAILED (curl exit $rc, HTTP ${code:-none}) - the drafts are unknown, not none"
-    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq '.drafts'
 fi
@@ -106,7 +106,7 @@ code="${resp##*$'\n'}"
 body="${resp%$'\n'*}"
 if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "DRAFT READ FAILED (curl exit $rc, HTTP ${code:-none}) - the draft's content is unknown, not empty"
-    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq '.'
 fi
@@ -128,7 +128,7 @@ if [ "$rc" -ne 0 ]; then
     echo "DRAFT UPDATE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the draft may or may not have been changed; read the draft before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "DRAFT UPDATE FAILED (HTTP $code) - the draft was not reported as changed; unless the status is 4xx, read the draft before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq -r '.warnings[]? | "WARNING: " + .'
     printf '%s' "$body" | jq .
@@ -148,7 +148,7 @@ if [ "$rc" -ne 0 ]; then
     echo "DRAFT DELETE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the draft may or may not have been deleted; read the draft before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "DRAFT DELETE FAILED (HTTP $code) - the draft was not reported as deleted; unless the status is 4xx, read the draft before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq .
 fi

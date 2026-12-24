@@ -31,7 +31,7 @@ if [ "$rc" -ne 0 ]; then
     echo "ARCHIVE UNKNOWN (curl exit $rc, HTTP ${code:-none}) - no answer: the email may or may not have been archived; look at the message before repeating the call"
 elif [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '.success' 2>/dev/null)" != "true" ]; then
     echo "ARCHIVE FAILED (HTTP $code) - the email was not reported as archived; unless the status is 4xx, look at the message before repeating the call"
-    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null
+    printf '%s' "$body" | jq -r '.error // .detail // .message // .' 2>/dev/null || printf '%s\n' "$body" | head -c 500
 else
     printf '%s' "$body" | jq .
 fi
