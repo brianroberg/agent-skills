@@ -32,9 +32,10 @@ standard input (`-H @-`), so that it is not on a command line, where a process l
 Start each request below that you send with `curl` this way, and change the rest. When the
 variable is unset or empty, no key is sent and the app refuses the call. Standard input
 carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
-`-d @FILE`, not `-d @-`); the app refuses a body without that content type. The body
-is between single quotes, so write an apostrophe in any value as `\\u0027`: a plain one ends the
-quote, and the rest of the text becomes shell words. Do not add `-v`, `--trace` or `set -x`:
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. The body is
+between single quotes, so write an apostrophe in any value of the body as `\\u0027`: a
+plain one ends the quote, and the rest of the text becomes shell words. Do not add `-v`,
+`--trace` or `set -x`:
 each one prints the key.
 
 The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
@@ -118,9 +119,16 @@ def _send(donor_app, options: str = ""):
 
 
 def test_the_note_says_how_to_write_an_apostrophe_and_it_arrives(donor_app):
-    assert APOSTROPHE in " ".join(NOTE.split())
+    assert APOSTROPHE.replace("in any value as", "in any value of the body as") in " ".join(NOTE.split())
     _send(donor_app, """-H 'Content-Type: application/json' -d '{"last_name": "O\\u0027Example"}'""")
     assert [sent for _, _, sent in donor_app.requests] == [{"last_name": "O'Example"}]
+
+
+def test_a_plain_apostrophe_works_in_the_web_address(donor_app):
+    """The address is between double quotes, so the note's rule is for the body alone."""
+    command = _the_command().replace(DONOR_APP, donor_app.url).replace("NAME_HERE", "O'Example")
+    _run(command, donor_app.url)
+    assert [path for _, path, _ in donor_app.requests] == ["/api/v1/contacts?search=O'Example"]
 
 
 def test_the_status_is_on_stderr_and_the_json_stays_clean(donor_app):
