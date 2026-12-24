@@ -15,6 +15,28 @@ Trigger and monitor DonorHub sync operations, manage pledges, and export mailing
 
 **Export:** "export mailing list," "newsletter recipients."
 
+## Sending the key
+
+The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `curl` on
+standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS --max-time 60 -w '%{stderr}HTTP %{http_code}\n' "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+```
+
+Start each request below that you send with `curl` this way, and change the rest. When the
+variable is unset or empty, no key is sent and the app refuses the call. Standard input
+carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. The body is
+between single quotes, so write an apostrophe in any value of the body as `\u0027`: a
+plain one ends the quote, and the rest of the text becomes shell words. Do not add `-v`,
+`--trace` or `set -x`:
+each one prints the key.
+
+The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
+a 2xx is done. After a 5xx or no answer (`HTTP 000`) a change may have gone through, so
+read the record back before sending anything again.
+
 ## Writes and the permission check
 
 **Send the write when Brian asked for that specific change.** The writes in this skill are
@@ -33,11 +55,12 @@ The donor management system syncs gifts and contact data from DonorHub (an exter
 
 ```
 POST https://donor-management.fly.dev/api/v1/sync/trigger
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Runs the donation import from DonorHub inside the request and returns when it finishes —
-there is no background job, so don't give `curl` a short `--max-time`. A success returns
+there is no background job, so raise the 60 s `--max-time` of *Sending the key* to 570 and
+give the Bash call `timeout: 600000`. A success returns
 `"status": "success"` with the run's counts: `imported`, `created` (new contacts),
 `skipped_duplicates`, `skipped_errors`, `skipped_resolved`, `skipped_malformed` and
 `held_for_review` (donations not imported because each looks like a gift entered by hand; see
@@ -54,12 +77,13 @@ has a **Sync Now** button.
 
 ```
 POST https://donor-management.fly.dev/api/v1/sync/trigger-addresses
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Pulls contact addresses **from** DonorHub (the upstream donation-processing system, which
 Brian does not control) into the donor management system. Like the donation sync, it runs
-inside the request. It only *creates* an address for a contact with no primary address.
+inside the request, so raise the 60 s `--max-time` of *Sending the key* to 570 and give the
+Bash call `timeout: 600000`. It only *creates* an address for a contact with no primary address.
 Where there is one, each non-blank DonorHub field that differs from it becomes an
 `address_conflict` pending item for manual review rather than an overwrite. A DonorHub row
 whose donor has no local DonorHub donor link (for the configured organization code) becomes
@@ -78,7 +102,7 @@ stale) record.
 
 ```
 GET https://donor-management.fly.dev/api/v1/sync/status
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns:
@@ -93,7 +117,7 @@ Returns:
 
 ```
 GET https://donor-management.fly.dev/api/v1/sync/pending
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Items that need manual review, in an `items` list; each has `id`, `type`, `data` and
@@ -122,7 +146,7 @@ stored text in `data_raw`.
 
 ```
 POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "action": "same_gift", "notes": "Same check, entered by hand first" }
 ```
 
@@ -202,7 +226,7 @@ person.** So:
 5. Send this in place of its step 6. `merge_into` is the contact to keep:
    ```
    POST https://donor-management.fly.dev/api/v1/sync/pending/{id}/resolve
-   Header: X-API-Key: [from TOOLS.md]
+   Header: X-API-Key, on standard input (see *Sending the key*)
    Body: { "action": "merge_into", "merge_into": 42 }
    ```
 6. Check the result as its step 7 says. The response carries `merged_into`, `deleted_id` and the
@@ -227,13 +251,13 @@ Pledges represent ongoing giving commitments from donors (monthly, quarterly, an
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledges
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Filter by contact:
 ```
 GET https://donor-management.fly.dev/api/v1/pledges?contact_id={id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Defaults to active pledges only; add `&active_only=false` to include ended ones. For a one-command read of a contact's pledges use `donor-gifts` (`scripts/pledges.py`).
@@ -242,7 +266,7 @@ Defaults to active pledges only; add `&active_only=false` to include ended ones.
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledges/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns pledge with frequency info, start date, total pledged, total received.
@@ -251,7 +275,7 @@ Returns pledge with frequency info, start date, total pledged, total received.
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledges/frequencies
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns the nine frequencies (`{id, name, months}`); the table is inlined in `donor-gifts` under Pledges.
@@ -260,7 +284,7 @@ Returns the nine frequencies (`{id, name, months}`); the table is inlined in `do
 
 ```
 POST https://donor-management.fly.dev/api/v1/pledges
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "contact_id": 42,
   "amount": 200.00,
@@ -274,7 +298,7 @@ Body: {
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/pledges/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "amount": 250.00, "notes": "Increased from $200" }
 ```
 
@@ -308,7 +332,7 @@ deprecated alias of `PATCH`.
 
 ```
 POST https://donor-management.fly.dev/api/v1/pledges/{id}/deactivate
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Marks the pledge as inactive. Use when a donor stops their recurring giving. Does not delete — preserves the history.
@@ -317,7 +341,7 @@ Marks the pledge as inactive. Use when a donor stops their recurring giving. Doe
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/pledges/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Only for pledges created in error. Prefer deactivating for pledges that have ended naturally.
@@ -334,7 +358,7 @@ a refusal: check that it is the one Brian means first.
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledges/summary?since=2026-07-01
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Monthly support in force: `count`, `active_monthly_equivalent`, `by_frequency` and
@@ -354,7 +378,7 @@ pledge was on a past day, read *Pledge History*.
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledges/fulfillment
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 "Whose pledge is behind?" in one read: every pledge in force, in a `groups` list. Each entry has
@@ -370,7 +394,7 @@ The periods a contact's pledges have run through: each amount and frequency, and
 
 ```
 GET https://donor-management.fly.dev/api/v1/pledge-history?contact_id={id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 `contact_id` is required. Rows come newest first; `recorded_to: null` means the period runs on,
@@ -381,7 +405,7 @@ Edit a period only when the history is wrong:
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/pledge-history/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "recorded_from": "2026-03-01" }
 ```
 
@@ -406,7 +430,7 @@ not be put back (sr-assistant#170). Write out which period and why, and hand it 
 
 ```
 POST https://donor-management.fly.dev/api/v1/export/mailing-list
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Streams a CSV of newsletter recipients with mailing addresses. Useful for generating physical mailing labels.
@@ -417,7 +441,7 @@ assistant's key). Do not retry it another way; ask Brian to run the export.
 
 ## API Reference
 
-Endpoint and credentials in `/workspace/TOOLS.md`.
+Notes on the endpoint are in `/workspace/TOOLS.md`; for the key, see *Sending the key* above.
 Auth: `X-API-Key` header (agent_readwrite key required for sync trigger and writes).
 Base URL: `https://donor-management.fly.dev`
 

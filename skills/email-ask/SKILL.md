@@ -63,6 +63,9 @@ else
 fi
 ```
 
+The body is between single quotes, so write an apostrophe in any value as `\u0027`: a plain one
+ends the quote, and the rest of the text becomes shell words.
+
 Request parameters (all optional):
 - `from_addr`: Filter by sender
 - `to_addr`: Filter by recipient
@@ -107,6 +110,7 @@ if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '
     echo "SUMMARIZE FAILED (curl exit $rc, HTTP ${code:-none}) - the answer is missing, not empty"
     printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
 else
+    if [ "$(printf '%s' "$body" | jq -r '.degraded')" = "true" ]; then echo "DEGRADED SUMMARY"; fi
     printf '%s' "$body" | jq -r '.answer'
 fi
 ```
@@ -126,6 +130,7 @@ if [ "$rc" -ne 0 ] || [ "$code" != "200" ] || [ "$(printf '%s' "$body" | jq -r '
     echo "ASK-ABOUT FAILED (curl exit $rc, HTTP ${code:-none}) - the answer is missing, not empty"
     printf '%s' "$body" | jq -r '.error // .detail // .' 2>/dev/null
 else
+    if [ "$(printf '%s' "$body" | jq -r '.degraded')" = "true" ]; then echo "DEGRADED ANSWER"; fi
     printf '%s' "$body" | jq -r '.answer'
 fi
 ```
@@ -134,8 +139,9 @@ fi
 error}`. **The text is top-level `.answer`.** This differs from the calendar agent, whose
 LLM routes nest the payload under a `data` key — a `data`-prefixed filter copied from a
 calendar skill reads `null` here on a fully successful 200. `degraded: true` means the
-answer was salvaged from the model's reasoning trace or cut off by the token budget; say
-so when relaying it. The LLM calls take longer than a search, hence the 120 s timeout.
+answer was salvaged from the model's reasoning trace or cut off by the token budget. The
+commands print `DEGRADED SUMMARY` or `DEGRADED ANSWER` above such an answer; say so when
+relaying it. The LLM calls take longer than a search, hence the 120 s timeout.
 
 ## Decision Guide
 

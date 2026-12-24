@@ -14,6 +14,28 @@ addresses / emails / phones, and manage contact groups. Deleting a contact is Br
 
 **Groups:** "create a group," "show groups," "add [name] to [group]," "remove [name] from [group]."
 
+## Sending the key
+
+The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `curl` on
+standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
+
+```bash
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS --max-time 60 -w '%{stderr}HTTP %{http_code}\n' "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+```
+
+Start each request below that you send with `curl` this way, and change the rest. When the
+variable is unset or empty, no key is sent and the app refuses the call. Standard input
+carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
+`-d @FILE`, not `-d @-`); the app refuses a body without that content type. The body is
+between single quotes, so write an apostrophe in any value of the body as `\u0027`: a
+plain one ends the quote, and the rest of the text becomes shell words. Do not add `-v`,
+`--trace` or `set -x`:
+each one prints the key.
+
+The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
+a 2xx is done. After a 5xx or no answer (`HTTP 000`) a change may have gone through, so
+read the record back before sending anything again.
+
 ## Vocabulary the API actually accepts
 
 These are the values and keys the API defines (`schemas/contact_subresources.py` at
@@ -72,7 +94,7 @@ No wrapper means no automatic diff: GET the record before and after a write and 
 
 ```
 POST https://donor-management.fly.dev/api/v1/contacts
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "first_name": "John",
   "last_name": "Smith",
@@ -150,7 +172,7 @@ which keeps the call a single standalone command.
 To find the contact ID first:
 ```
 GET https://donor-management.fly.dev/api/v1/contacts?search=<name>
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 ### Addresses, emails and phones (sub-resource routes)
@@ -247,7 +269,7 @@ supporters mixes their giving for good (sr-assistant#170). So:
    `local/donor-backups/`. Then read the preview, which changes nothing:
    ```
    GET https://donor-management.fly.dev/api/v1/contacts/{id}/merge-preview?merge_id=43
-   Header: X-API-Key: [from TOOLS.md]
+   Header: X-API-Key, on standard input (see *Sending the key*)
    ```
    `{id}` is the contact to keep; `merge_id` is the duplicate, which will be deleted.
 3. Compare the two contacts' own fields; the preview does not show them. List each field where the
@@ -264,7 +286,7 @@ supporters mixes their giving for good (sr-assistant#170). So:
 6. Send the merge:
    ```
    POST https://donor-management.fly.dev/api/v1/contacts/{id}/merge
-   Header: X-API-Key: [from TOOLS.md]
+   Header: X-API-Key, on standard input (see *Sending the key*)
    Body: { "merge_id": 43 }
    ```
 7. Check the result. The response carries the preview's counts plus `deleted_id`; compare the two.
@@ -322,14 +344,14 @@ Groups are collections of contacts used for bulk operations (mailings, reports, 
 
 ```
 GET https://donor-management.fly.dev/api/v1/groups
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 ### Get Group with Members
 
 ```
 GET https://donor-management.fly.dev/api/v1/groups/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Returns the group and its member contacts.
@@ -338,7 +360,7 @@ Returns the group and its member contacts.
 
 ```
 POST https://donor-management.fly.dev/api/v1/groups
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "name": "Board Members"
 }
@@ -355,7 +377,7 @@ members), gets a 201 and is silently dropped (sr-assistant `schemas/group.py` at
 
 ```
 PATCH https://donor-management.fly.dev/api/v1/groups/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: { "name": "..." }
 ```
 
@@ -367,7 +389,7 @@ group itself or would make a cycle is a 400. Unknown keys are dropped silently, 
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/groups/{id}
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Deleting a group does not delete its member contacts.
@@ -376,7 +398,7 @@ Deleting a group does not delete its member contacts.
 
 ```
 POST https://donor-management.fly.dev/api/v1/groups/{id}/contacts
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "contact_ids": [42, 43, 87]
 }
@@ -386,7 +408,7 @@ Body: {
 
 ```
 DELETE https://donor-management.fly.dev/api/v1/groups/{id}/contacts
-Header: X-API-Key: [from TOOLS.md]
+Header: X-API-Key, on standard input (see *Sending the key*)
 Body: {
   "contact_ids": [42]
 }
@@ -407,7 +429,7 @@ Body: {
 
 ## API Reference
 
-Endpoint and credentials in `/workspace/TOOLS.md`.
+Notes on the endpoint are in `/workspace/TOOLS.md`; for the key, see *Sending the key* above.
 Auth: `X-API-Key` header (agent_readwrite key required for writes).
 Base URL: `https://donor-management.fly.dev`
 
