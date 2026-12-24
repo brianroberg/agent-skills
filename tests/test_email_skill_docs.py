@@ -344,7 +344,7 @@ def test_briefing_names_the_200_success_false_case_beside_the_calendar_statuses(
 # ── 6. Each documented write, run as written, says when it failed and when nobody knows (#55) ──
 
 
-WRITE_SKILLS = [SKILLS_DIR / name / "SKILL.md" for name in ("email-archive", "email-label", "email-mark-read")]
+WRITE_SKILLS = [SKILLS_DIR / name / "SKILL.md" for name in ("email-archive", "email-draft", "email-label", "email-mark-read")]
 
 
 def _method(block: str) -> str:
@@ -369,15 +369,22 @@ def _block_params(blocks) -> list:
 _OTHER_BLOCKS = [(p.parent.name, b) for p in WRITE_SKILLS for b in _other_curl_blocks(p.read_text())]
 WRITE_BLOCKS = _block_params((name, b) for name, b in _OTHER_BLOCKS if _method(b) != "GET")
 
+DRAFT_READ_BLOCKS = _block_params((name, b) for name, b in _OTHER_BLOCKS if _method(b) == "GET")
+
 WRITE_CALLS = {
     ("email-archive", "POST", "/archive"),
+    ("email-draft", "POST", "/drafts/create"),
+    ("email-draft", "GET", "/drafts"),
+    ("email-draft", "GET", "/drafts/DRAFT_ID_HERE"),
+    ("email-draft", "POST", "/drafts/DRAFT_ID_HERE/update"),
+    ("email-draft", "DELETE", "/drafts/DRAFT_ID_HERE"),
     ("email-label", "POST", "/apply-label"),
     ("email-mark-read", "POST", "/mark-read"),
 }
 DONE = {"success": True, "message": "synthetic payload", "error": None}
 
 
-def test_every_known_write_call_is_found():
+def test_every_known_write_and_draft_call_is_found():
     assert {(name, _method(b), _route(b)) for name, b in _OTHER_BLOCKS} == WRITE_CALLS
 
 
@@ -462,3 +469,45 @@ def test_message_writes_say_how_to_look_at_the_message(skill_path):
     assert re.search(r"`/search`[^.]*without a `folder`[^.]*`labels`", text), (
         "does not say how to see whether the change reached the message"
     )
+
+
+@pytest.mark.parametrize("block", [p for p in WRITE_BLOCKS if re.search("create|update", p.id)])
+def test_a_draft_saved_with_warnings_prints_each_one(email_agent, block):
+    email_agent.body = {**DONE, "draft_id": "synthetic-id", "warnings": ["synthetic one", "synthetic two"]}
+    out = _run(block, email_agent.url)
+    assert "WARNING: synthetic one\nWARNING: synthetic two\n" in out and "synthetic-id" in out
+    assert "FAILED" not in out
+
+
+@pytest.mark.parametrize("status, body, shown", [
+    (200, {"success": False, "drafts": [], "error": ERROR}, ("HTTP 200", ERROR)),
+    (500, {"detail": ERROR}, ("HTTP 500", ERROR)),
+    (200, b"<html>synthetic page</html>", ("HTTP 200",)),
+    (None, None, ("curl exit 7",)),
+], ids=["success-false", "500", "html", "unreachable"])
+@pytest.mark.parametrize("block", DRAFT_READ_BLOCKS)
+def test_a_failed_draft_read_is_not_an_empty_answer(email_agent, block, status, body, shown):
+    if status is None:
+        email_agent.close()
+    else:
+        email_agent.status, email_agent.body = status, body
+    out = _run(block, email_agent.url)
+    assert "FAILED" in out and all(text in out for text in shown), f"a failed read printed only {out!r}"
+    assert re.search(r"unknown, not (none|empty)", out), f"a failed read reads as an answer: {out!r}"
+
+
+@pytest.mark.parametrize("block", DRAFT_READ_BLOCKS)
+def test_a_successful_draft_read_prints_the_payload(email_agent, block):
+    email_agent.body = {"success": True, "drafts": [{"subject": "synthetic payload"}], "body": "synthetic payload"}
+    out = _run(block, email_agent.url)
+    assert "synthetic payload" in out and "FAILED" not in out
+    assert [r[:2] for r in email_agent.requests] == [("GET", _route(block))]
+
+
+def test_email_draft_says_how_to_look_at_a_draft_and_that_the_list_is_short():
+    """GET /drafts asks Gmail for 10 drafts (proxy_client.py list_drafts), so a new one can be missing from it."""
+    text = " ".join((SKILLS_DIR / "email-draft" / "SKILL.md").read_text().split())
+    assert "List all drafts" not in text
+    assert re.search(r"at most 10 drafts[^.]*not proof", text), "does not say that the list can leave a draft out"
+    assert re.search(r"`WARNING`[^.]*tell the user", text), "does not say to relay a warning"
+    assert re.search(r"`draft_id`[^.]*from the answer", text), "does not say an update can change the draft's id"
