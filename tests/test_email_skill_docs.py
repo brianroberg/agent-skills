@@ -201,11 +201,14 @@ def email_agent():
     agent.close()
 
 
-def _run(block: str, url: str, **env: str) -> str:
+def _complete(block: str, url: str, **env: str) -> subprocess.CompletedProcess:
     # The environment is built from scratch, so no real token can reach the stub.
-    done = subprocess.run(["bash", "-c", block], env={"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url, **env},
+    return subprocess.run(["bash", "-c", block], env={"PATH": os.environ["PATH"], "EMAIL_AGENT_URL": url, **env},
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-    return done.stdout
+
+
+def _run(block: str, url: str, **env: str) -> str:
+    return _complete(block, url, **env).stdout
 
 
 @pytest.mark.parametrize("block", READ_BLOCKS)

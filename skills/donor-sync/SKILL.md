@@ -21,7 +21,7 @@ The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `
 standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
 
 ```bash
-printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
+printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- -sS --max-time 60 -w '%{stderr}HTTP %{http_code}\n' "https://donor-management.fly.dev/api/v1/contacts?search=NAME_HERE"
 ```
 
 Start each request below that you send with `curl` this way, and change the rest. When the
@@ -29,6 +29,10 @@ variable is unset or empty, no key is sent and the app refuses the call. Standar
 carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
 `-d @FILE`, not `-d @-`); the app refuses a body without that content type. Do not add `-v`,
 `--trace` or `set -x`: each one prints the key.
+
+The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
+a 2xx is done. After a 5xx or no answer (`HTTP 000`) a change may have gone through, so
+read the record back before sending anything again.
 
 ## Writes and the permission check
 
@@ -52,7 +56,8 @@ Header: X-API-Key, on standard input (see *Sending the key*)
 ```
 
 Runs the donation import from DonorHub inside the request and returns when it finishes —
-there is no background job, so don't give `curl` a short `--max-time`. A success returns
+there is no background job, so raise the 60 s `--max-time` of *Sending the key* to 570 and
+give the Bash call `timeout: 600000`. A success returns
 `"status": "success"` with the run's counts: `imported`, `created` (new contacts),
 `skipped_duplicates`, `skipped_errors`, `skipped_resolved`, `skipped_malformed` and
 `held_for_review` (donations not imported because each looks like a gift entered by hand; see

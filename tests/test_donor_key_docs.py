@@ -7,16 +7,18 @@ against a local stand-in with a made-up key. No call leaves 127.0.0.1.
 ``tests/test_agent_token_docs.py`` refuses ``-H "X-API-Key...`` in every skill.
 """
 
+import json
 import re
 
 import pytest
 
 from tests.conftest import SKILLS_DIR
 from tests.conftest import section as _section
-from tests.test_email_skill_docs import DONOR_APP, _bash_blocks, _EmailAgent, _run
+from tests.test_email_skill_docs import DONOR_APP, _bash_blocks, _complete, _EmailAgent, _run
 
 DONOR_SKILLS = sorted(SKILLS_DIR.glob("donor-*/SKILL.md"))
 IDIOM = """printf '%s' "${DONOR_API_KEY:+X-API-Key: $DONOR_API_KEY}" | curl -H @- """
+STATUS = r"--max-time 60 -w '%{stderr}HTTP %{http_code}\n'"
 POINTER = "Header: X-API-Key, on standard input (see *Sending the key*)"
 
 NOTE = f"""
@@ -24,7 +26,7 @@ The donor app's key is in the environment variable `DONOR_API_KEY`. Hand it to `
 standard input (`-H @-`), so that it is not on a command line, where a process list shows it:
 
 ```bash
-{IDIOM}-sS "{DONOR_APP}/api/v1/contacts?search=NAME_HERE"
+{IDIOM}-sS {STATUS} "{DONOR_APP}/api/v1/contacts?search=NAME_HERE"
 ```
 
 Start each request below that you send with `curl` this way, and change the rest. When the
@@ -32,6 +34,10 @@ variable is unset or empty, no key is sent and the app refuses the call. Standar
 carries the header, so give a JSON body as `-H 'Content-Type: application/json' -d '...'` (or
 `-d @FILE`, not `-d @-`); the app refuses a body without that content type. Do not add `-v`,
 `--trace` or `set -x`: each one prints the key.
+
+The JSON answer is on standard output and the status, `HTTP <code>`, on standard error. Only
+a 2xx is done. After a 5xx or no answer (`HTTP 000`) a change may have gone through, so
+read the record back before sending anything again.
 """
 
 _ids = lambda p: p.parent.name
@@ -95,6 +101,46 @@ def test_the_command_takes_a_json_body_beside_the_key(donor_app):
     _run(command, donor_app.url, DONOR_API_KEY="synthetic-key")
     assert donor_app.keys == [["synthetic-key"]]
     assert [sent for _, _, sent in donor_app.requests] == [{"note": "synthetic"}]
+
+
+def _send(donor_app, options: str = ""):
+    return _complete(f"{_the_command()} {options}".replace(DONOR_APP, donor_app.url), donor_app.url)
+
+
+def test_the_status_is_on_stderr_and_the_json_stays_clean(donor_app):
+    donor_app.body = [{"id": 1}]
+    done = _send(donor_app)
+    assert json.loads(done.stdout) == [{"id": 1}]
+    assert done.stderr == "HTTP 200\n"
+
+
+def test_a_delete_that_worked_and_one_that_failed_look_different(donor_app):
+    donor_app.body = b""
+    shown = {}
+    for status in (204, 502):
+        donor_app.status = status
+        shown[status] = _send(donor_app, "-X DELETE").stderr
+    assert shown == {204: "HTTP 204\n", 502: "HTTP 502\n"}
+
+
+def test_a_request_without_an_answer_shows_http_000(donor_app):
+    donor_app.drops_the_answer = True
+    done = _send(donor_app, "-X DELETE")
+    assert "HTTP 000\n" in done.stderr and len(donor_app.requests) == 1
+
+
+def test_the_note_says_what_the_status_means_and_to_read_back():
+    text = " ".join(NOTE.split())
+    assert "Only a 2xx is done." in text
+    assert re.search(r"After a 5xx or no answer \(`HTTP 000`\)[^.]*may have gone through[^.]*"
+                     r"read the record back before sending anything again", text)
+
+
+def test_the_sync_trigger_gets_more_time_than_the_note_gives():
+    """The import runs inside the request, so the note's limit would cut a long one off."""
+    text = " ".join(_section((SKILLS_DIR / "donor-sync" / "SKILL.md").read_text(), "Trigger a Sync").split())
+    assert re.search(r"--max-time (\d+)", _the_command())[1] == "60"
+    assert re.search(r"raise the 60 s `--max-time` of \*Sending the key\* to 570[^.]*`timeout: 600000`", text)
 
 
 def test_readme_names_the_key_variable_and_the_idiom(readme_content):
