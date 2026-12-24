@@ -481,12 +481,34 @@ def test_a_hung_write_gives_up_before_the_shell_tool_does(skill_path):
         )
 
 
+# What a look at the draft or message shows when the change landed. A wrong word here has a finished change repeated.
+OUTCOME_PHRASES = {
+    "email-draft": (
+        "So does `no draft id` in the error of a create.",
+        "If that read fails because Gmail has no such draft, a delete went through; after an update, list the drafts, "
+        "since the draft may have a new id.",
+    ),
+    "email-triage": ("names an email and the operations that failed on it, and an operation of that email not named "
+                     "there went through.",),
+}
+LABEL_PHRASES = {
+    "email-archive": ("an archived message has no `INBOX`.",),
+    "email-label": ("a system label such as `STARRED` shows by name.",
+                    "so put `label:LABEL_NAME_HERE` in the search's `query` instead."),
+    "email-mark-read": ("a message marked read has no `UNREAD`.",),
+    "email-triage": ("an archived message has no `INBOX`, one marked read has no `UNREAD`, and `IMPORTANT` shows by "
+                     "name.", "so search with `label:NAME` in the `query` instead."),
+}
+
+
 @pytest.mark.parametrize("skill_path", WRITE_SKILLS, ids=_ids)
 def test_write_skills_say_what_each_outcome_means(skill_path):
     text = " ".join(skill_path.read_text().split())
     assert re.search(r"`FAILED`[^.]*not done[^.]*error", text), "does not say to report a failure with its error"
     assert re.search(r"`UNKNOWN`[^.]*may have gone through", text), "does not say what an unanswered write means"
-    assert "`ReadTimeout`" in text, "does not say that the agent can lose the answer too"
+    assert re.search(r"`ReadTimeout`[^.]*means the same", text), "does not say that the agent can lose the answer too"
+    for phrase in OUTCOME_PHRASES.get(skill_path.parent.name, ()):
+        assert phrase in text, f"no longer says: {phrase}"
 
 
 @pytest.mark.parametrize("skill_path", [p for p in WRITE_SKILLS if p.parent.name != "email-draft"], ids=_ids)
@@ -495,6 +517,8 @@ def test_message_writes_say_how_to_look_at_the_message(skill_path):
     assert re.search(r"`/search`[^.]*without a `folder`[^.]*`labels`", text), (
         "does not say how to see whether the change reached the message"
     )
+    for phrase in LABEL_PHRASES[skill_path.parent.name]:
+        assert phrase in text, f"no longer says: {phrase}"
 
 
 @pytest.mark.parametrize("block", [p for p in WRITE_BLOCKS if re.search("create|update", p.id)])
